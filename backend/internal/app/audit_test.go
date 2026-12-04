@@ -181,7 +181,7 @@ func TestMetadataPanicLogsExcludeRawIdentifiers(t *testing.T) {
 			a := &application{logger: slog.New(slog.NewJSONHandler(&logs, nil))}
 			const room = "private-room-identifier"
 			a.fetchTitle = func(context.Context, string) string { panic("private-panic-payload") }
-			a.segments = newSegmentCache(func(context.Context, string) []sponsorSegment { panic("private-panic-payload") })
+			a.segments = newSegmentCache(func(context.Context, string) ([]sponsorSegment, error) { panic("private-panic-payload") })
 			if worker == "title" {
 				a.enrichTitles([]string{"video"})
 			} else {

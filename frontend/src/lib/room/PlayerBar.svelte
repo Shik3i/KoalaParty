@@ -407,4 +407,13 @@
       width: 4.2rem;
     }
   }
+  /* Small phones (390 px): the full control row was a pixel wider than the screen. */
+  @media (max-width: 400px) {
+    .player-bar {
+      gap: 0.25rem;
+    }
+    .bar-button {
+      padding: 0.5rem 0.45rem;
+    }
+  }
 </style>

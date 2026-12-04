@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,20 +27,36 @@ type sponsorSegment struct {
 // Only "skip" action segments are used; the room decides which of these to act on.
 var sponsorCategories = []string{"sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic"}
 
-var sponsorBlockClient = &http.Client{Timeout: 5 * time.Second}
+// sponsorSkipCategories are the categories a room actually skips (the others are
+// fetched for display only, e.g. the outro cue). Keep in sync with
+// SKIPPED_SPONSOR_CATEGORIES in frontend/src/lib/room.ts.
+var sponsorSkipCategories = []string{"sponsor", "selfpromo", "intro", "outro", "interaction"}
+
+// The public SponsorBlock API regularly needs several seconds under load; a tight
+// timeout made lookups fail at random and the video then never skipped.
+var sponsorBlockClient = &http.Client{Timeout: 12 * time.Second}
 
 // sponsorAPIBase is the SponsorBlock API root. It is a var so tests can point it at
 // a local server. The segment data is licensed CC BY-NC-SA 4.0 and requires
 // attribution wherever it is surfaced.
 var sponsorAPIBase = "https://sponsor.ajay.app"
 
+// sponsorResponseLimit caps the hash-prefix response. A prefix bucket holds every
+// video sharing four hex characters, so popular buckets are far larger than one
+// video's data; truncating them made the JSON undecodable.
+const sponsorResponseLimit = 8 << 20
+
+// errSponsorBlockStatus marks an unexpected HTTP status (rate limit, outage).
+var errSponsorBlockStatus = errors.New("sponsorblock unexpected status")
+
 // fetchSponsorSegments returns the SponsorBlock skip segments for a video. It uses
 // the privacy-preserving hash-prefix endpoint, so the full video ID is never sent
 // to SponsorBlock — only the first four hex characters of its SHA-256, which match
-// many videos. Any error, timeout, or absence yields nil so the caller degrades to
-// no skipping.
-func fetchSponsorSegments(ctx context.Context, videoID string) []sponsorSegment {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+// many videos. "No segments" (404 or an empty match) is a nil slice with a nil
+// error; anything that prevented an answer (network, timeout, 429/5xx, a broken
+// body) is an error, so callers can retry instead of caching a false "nothing".
+func fetchSponsorSegments(ctx context.Context, videoID string) ([]sponsorSegment, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	sum := sha256.Sum256([]byte(videoID))
 	prefix := hex.EncodeToString(sum[:])[:4]
@@ -48,16 +65,20 @@ func fetchSponsorSegments(ctx context.Context, videoID string) []sponsorSegment 
 		sponsorAPIBase, prefix, url.QueryEscape(string(categories)), url.QueryEscape(`["skip"]`))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "KoalaParty (+https://github.com/Shik3i/KoalaParty)")
 	resp, err := sponsorBlockClient.Do(req)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, nil // no segments exist for this hash prefix
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil // 404 simply means no segments exist for this hash prefix.
+		return nil, fmt.Errorf("%w %d", errSponsorBlockStatus, resp.StatusCode)
 	}
 	var payload []struct {
 		VideoID  string `json:"videoID"`
@@ -67,8 +88,8 @@ func fetchSponsorSegments(ctx context.Context, videoID string) []sponsorSegment 
 			Segment    []float64 `json:"segment"`
 		} `json:"segments"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 512<<10)).Decode(&payload); err != nil {
-		return nil
+	if err := json.NewDecoder(io.LimitReader(resp.Body, sponsorResponseLimit)).Decode(&payload); err != nil {
+		return nil, err
 	}
 	var out []sponsorSegment
 	for _, video := range payload {
@@ -87,56 +108,62 @@ func fetchSponsorSegments(ctx context.Context, videoID string) []sponsorSegment 
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
-	return out
+	return out, nil
 }
 
 // segmentCache memoizes segment lookups so repeated joins and rebroadcasts for the
-// same video do not each hit SponsorBlock. Entries expire after ttl; an empty result
-// is cached too (as a nil slice) so videos with no segments are not re-fetched.
+// same video do not each hit SponsorBlock. Found segments live for ttl, a confirmed
+// "no segments" for emptyTTL (new uploads gain segments quickly), and a failed
+// lookup only for failTTL — it merely stops joins from hammering a struggling API.
+// A failure never replaces segments that were already known.
 type segmentCache struct {
 	mu       sync.Mutex
 	entries  map[string]segmentCacheEntry
 	inflight map[string]*segmentFetch
 	order    []string // insertion order, for simple size-capped eviction
 	ttl      time.Duration
+	emptyTTL time.Duration
+	failTTL  time.Duration
 	max      int
 	now      func() time.Time
-	fetch    func(ctx context.Context, videoID string) []sponsorSegment
+	fetch    func(ctx context.Context, videoID string) ([]sponsorSegment, error)
 }
 
 type segmentCacheEntry struct {
 	segments []sponsorSegment
 	expires  time.Time
+	failed   bool
 }
 type segmentFetch struct {
 	done chan struct{}
+	ok   bool
 }
 
-func newSegmentCache(fetch func(ctx context.Context, videoID string) []sponsorSegment) *segmentCache {
+func newSegmentCache(fetch func(ctx context.Context, videoID string) ([]sponsorSegment, error)) *segmentCache {
 	return &segmentCache{
 		entries:  map[string]segmentCacheEntry{},
 		inflight: map[string]*segmentFetch{},
 		ttl:      time.Hour,
+		emptyTTL: 20 * time.Minute,
+		failTTL:  30 * time.Second,
 		max:      2048,
 		now:      time.Now,
 		fetch:    fetch,
 	}
 }
 
-// peek returns cached segments without ever fetching, so snapshot building stays
-// fast and side-effect free. It returns nil when nothing fresh is cached.
+// peek returns the known segments without ever fetching, so snapshot building stays
+// fast and side-effect free. Expired entries are still served (segments rarely
+// change): letting them vanish made long videos stop skipping after an hour,
+// because the next broadcast replaced the client's list with an empty one.
 func (c *segmentCache) peek(videoID string) []sponsorSegment {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if entry, ok := c.entries[videoID]; ok && c.now().Before(entry.expires) {
-		return entry.segments
-	}
-	return nil
+	return c.entries[videoID].segments
 }
 
-// has reports whether a fresh entry is cached (including a cached empty result), so
-// callers can avoid a redundant fetch and rebroadcast. Unlike peek it distinguishes
-// "cached, no segments" from "not cached".
+// has reports whether a fresh entry is cached (a found or empty result, or a
+// recent failure), so callers can skip a redundant fetch and rebroadcast.
 func (c *segmentCache) has(videoID string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -144,52 +171,75 @@ func (c *segmentCache) has(videoID string) bool {
 	return ok && c.now().Before(entry.expires)
 }
 
-func (c *segmentCache) get(ctx context.Context, videoID string) []sponsorSegment {
+// get returns the segments for a video, fetching on a miss. ok is false when the
+// lookup failed; a fresh failure is not served from the cache, so a caller that
+// wants to retry always reaches SponsorBlock again.
+func (c *segmentCache) get(ctx context.Context, videoID string) (segments []sponsorSegment, ok bool) {
 	c.mu.Lock()
-	if entry, ok := c.entries[videoID]; ok && c.now().Before(entry.expires) {
+	if entry, found := c.entries[videoID]; found && !entry.failed && c.now().Before(entry.expires) {
 		c.mu.Unlock()
-		return entry.segments
+		return entry.segments, true
 	}
-	if pending, ok := c.inflight[videoID]; ok {
+	if pending, found := c.inflight[videoID]; found {
 		c.mu.Unlock()
 		select {
 		case <-pending.done:
-			return c.peek(videoID)
+			return c.peek(videoID), pending.ok
 		case <-ctx.Done():
-			return nil
+			return nil, false
 		}
 	}
 	pending := &segmentFetch{done: make(chan struct{})}
 	c.inflight[videoID] = pending
 	c.mu.Unlock()
 
-	var segments []sponsorSegment
-	fetched := false
+	var err error
+	finished := false
 	defer func() {
 		c.mu.Lock()
 		delete(c.inflight, videoID)
-		if fetched {
-			if _, ok := c.entries[videoID]; !ok {
+		if finished {
+			previous, existed := c.entries[videoID]
+			if !existed {
 				c.order = append(c.order, videoID)
 				for len(c.order) > c.max {
 					delete(c.entries, c.order[0])
 					c.order = c.order[1:]
 				}
 			}
-			c.entries[videoID] = segmentCacheEntry{segments: segments, expires: c.now().Add(c.ttl)}
+			entry := segmentCacheEntry{segments: segments, expires: c.now().Add(c.ttl)}
+			switch {
+			case err != nil:
+				entry = segmentCacheEntry{segments: previous.segments, expires: c.now().Add(c.failTTL), failed: true}
+			case len(segments) == 0:
+				entry.expires = c.now().Add(c.emptyTTL)
+			}
+			c.entries[videoID] = entry
+			pending.ok = err == nil
 		}
 		close(pending.done)
 		c.mu.Unlock()
 	}()
-	segments = c.fetch(ctx, videoID)
-	fetched = true
-	return segments
+	segments, err = c.fetch(ctx, videoID)
+	finished = true
+	if err != nil {
+		// The deferred update has not run yet: this is the previous (still valid)
+		// entry, which a failed lookup keeps serving.
+		return c.peek(videoID), false
+	}
+	return segments, true
 }
+
+// sponsorRetryDelays are the pauses before the second and third lookup attempt.
+// It is a var so tests can run without waiting.
+var sponsorRetryDelays = []time.Duration{3 * time.Second, 10 * time.Second}
 
 // enrichSegments fetches the SponsorBlock segments for a freshly activated video in
 // the background (populating the cache) and, once resolved, rebroadcasts the room so
-// every client receives them and can skip in sync. Runs in its own goroutine; all
-// failures are silent so a missing or slow SponsorBlock never affects playback.
+// every client receives them and can skip in sync. A failed lookup is retried with
+// backoff while the room is still active, so one slow answer from SponsorBlock no
+// longer means "never skips". Runs in its own goroutine; failures never affect
+// playback.
 func (a *application) enrichSegments(room, videoID string) {
 	// A panic in a bare goroutine would crash the whole process, unlike one inside an
 	// HTTP handler; never let background work take the server down.
@@ -201,12 +251,32 @@ func (a *application) enrichSegments(room, videoID string) {
 	if a.segments == nil || a.segments.has(videoID) {
 		return // disabled, or already cached — no fetch and no redundant rebroadcast
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	a.segments.get(ctx, videoID) // populate the cache
+	ok := false
+	for attempt := 0; attempt <= len(sponsorRetryDelays); attempt++ {
+		if attempt > 0 {
+			time.Sleep(sponsorRetryDelays[attempt-1])
+			if !a.hub.activeRoom(room) {
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		_, ok = a.segments.get(ctx, videoID)
+		cancel()
+		if ok {
+			break
+		}
+	}
+	if !ok {
+		if a.logger != nil {
+			a.logger.Warn("sponsorblock lookup failed", "room_hash", shortHash(room), "attempts", len(sponsorRetryDelays)+1)
+		}
+		return
+	}
 	if !a.hub.activeRoom(room) {
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
 	if s, err := a.snapshot(ctx, room, ""); err == nil {
 		a.hub.broadcast(room, s)
 	}

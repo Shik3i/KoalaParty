@@ -91,6 +91,10 @@ func capFor(t string) string {
 		return "playback.play_pause"
 	case "player.seek":
 		return "playback.seek"
+	case "player.sponsor_skip":
+		// Not a member capability, so every participant may report it: the server
+		// only ever jumps to the end of a known segment the room is playing through.
+		return "playback.sponsor_skip"
 	case "playback.ended":
 		return "queue.skip"
 	case "queue.add":
@@ -258,6 +262,46 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 	// Used after commit to kick off a background SponsorBlock segment fetch.
 	var activatedVideoID string
 	switch c.Type {
+	case "player.sponsor_skip":
+		// SponsorBlock skips used to need the seek permission, so a room skipped only
+		// while someone allowed to seek was watching with a foreground tab. Any viewer
+		// may now report the segment; the server checks it against its own SponsorBlock
+		// data and the shared clock, so this can never become a free seek.
+		var in struct {
+			Start float64 `json:"start"`
+			End   float64 `json:"end"`
+		}
+		if json.Unmarshal(c.Payload, &in) != nil || math.IsNaN(in.Start) || math.IsNaN(in.End) || math.IsInf(in.Start, 0) || math.IsInf(in.End, 0) || in.End <= in.Start {
+			return snapshot{}, errors.New("invalid sponsor segment")
+		}
+		var status, providerID string
+		var live float64
+		var enabled bool
+		if e = tx.QueryRow(`SELECT p.status,
+			p.position_seconds + CASE WHEN p.status='playing' THEN max(0,(julianday('now')-julianday(p.updated_at))*86400)*p.playback_rate ELSE 0 END,
+			coalesce(m.provider_media_id,''), r.sponsorblock_enabled
+			FROM playback_states p JOIN rooms r ON r.id=p.room_id LEFT JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id=?`, room).Scan(&status, &live, &providerID, &enabled); e != nil {
+			return snapshot{}, e
+		}
+		if !enabled || a.segments == nil || status != "playing" {
+			return snapshot{}, errStale
+		}
+		var segment *sponsorSegment
+		for _, known := range a.segments.peek(providerID) {
+			if math.Abs(known.Start-in.Start) < 0.01 && math.Abs(known.End-in.End) < 0.01 && contains(sponsorSkipCategories, known.Category) {
+				segment = &known
+				break
+			}
+		}
+		// A little slack for clock skew and the client's poll interval; once the room
+		// is past the segment (someone else already skipped) the report is stale.
+		if segment == nil || live < segment.Start-3 || live >= segment.End-0.2 {
+			return snapshot{}, errStale
+		}
+		_, e = tx.Exec("UPDATE playback_states SET position_seconds=?,revision=revision+1,updated_at=strftime('%Y-%m-%d %H:%M:%f','now'),updated_by_identity_id=? WHERE room_id=?", segment.End, p.IdentityID, room)
+		eventType = "player.seek"
+		payload["position"] = segment.End
+		payload["sponsor"] = segment.Category
 	case "player.play", "player.pause", "player.seek":
 		var in struct {
 			Position float64 `json:"position"`

@@ -606,7 +606,11 @@
   // (stale races are harmless — the winner's snapshot syncs the rest) and surface a
   // brief, attributed notice at the point of use, as the SponsorBlock licence requires.
   function skipSponsor(segment: SponsorSegment) {
-    command('player.seek', { position: segment.end }, { silentStale: true, bypassPending: true });
+    void command(
+      'player.sponsor_skip',
+      { start: segment.start, end: segment.end },
+      { silentStale: true, bypassPending: true, quiet: true },
+    );
     showNotice(
       $t('notice.sponsorSkipped', { segment: SPONSOR_CATEGORY_LABELS[segment.category] ?? 'Segment' }),
       2200,
@@ -1174,7 +1178,7 @@
   async function command(
     type: string,
     payload: Record<string, unknown> = {},
-    opts: { silentStale?: boolean; bypassPending?: boolean } = {},
+    opts: { silentStale?: boolean; bypassPending?: boolean; quiet?: boolean } = {},
   ): Promise<boolean> {
     if (!room) return false;
     // bypassPending lets an automatic action (a SponsorBlock skip) fire even while a
@@ -1229,7 +1233,9 @@
           code: e instanceof ApiError ? (e.code ?? null) : null,
         },
       });
-      showNotice(errorText(e), ERROR_MS, 'error');
+      // quiet: automatic background actions (a SponsorBlock report) never toast;
+      // the authoritative snapshot already put the player where it belongs.
+      if (!opts.quiet) showNotice(errorText(e), ERROR_MS, 'error');
       return false;
     } finally {
       if (managePending) commandPending = false;

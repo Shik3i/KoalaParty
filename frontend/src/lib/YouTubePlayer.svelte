@@ -769,10 +769,12 @@
     }
     const playing = state === PLAYING;
     // SponsorBlock: while playing, jump over any segment the current time falls in.
-    // Only viewers who may seek emit the skip; everyone else follows the broadcast
-    // seek. The local jump keeps it snappy; the guard stops it being read as a scrub,
-    // and also prevents re-firing on the segment we just left.
-    if (playing && canSeek && segments.length) {
+    // Every viewer reports it (the server validates the segment and its clock, so no
+    // seek permission is needed): skipping must not depend on one privileged viewer
+    // having a foreground tab. The first report wins; the others are stale no-ops.
+    // The local jump keeps it snappy; the guard stops it being read as a scrub, and
+    // also prevents re-firing on the segment we just left.
+    if (playing && segments.length) {
       const seg = segments.find((s) => t >= s.start && t < s.end - 0.4);
       if (seg) {
         guard();

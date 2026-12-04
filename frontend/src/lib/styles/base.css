@@ -13,6 +13,8 @@ html {
   background: var(--surface-page);
   color: var(--text-primary);
   scroll-padding-top: 92px;
+  /* Keeps body's own overflow value (otherwise it is moved to the viewport). */
+  overflow-x: clip;
 }
 body {
   margin: 0;
@@ -23,7 +25,10 @@ body {
     radial-gradient(circle at -10% 38%, color-mix(in srgb, var(--accent-muted) 55%, transparent), transparent 30rem),
     var(--surface-page);
   background-attachment: fixed;
-  overflow-x: hidden;
+  /* clip, not hidden: decorative overflow such as the ambilight glow must never
+     widen the page (hidden still counts towards the scroll width and lets mobile
+     Safari pan sideways), and clip creates no scroll container, so sticky works. */
+  overflow-x: clip;
 }
 body::before {
   content: '';
