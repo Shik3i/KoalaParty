@@ -17,6 +17,7 @@
   import PeoplePanel from '$lib/room/PeoplePanel.svelte';
   import ActivityPanel from '$lib/room/ActivityPanel.svelte';
   import PlayerBar from '$lib/room/PlayerBar.svelte';
+  import SkipOverlay from '$lib/room/SkipOverlay.svelte';
   import InviteDialog from '$lib/room/InviteDialog.svelte';
   import Ambilight from '$lib/room/Ambilight.svelte';
   import ShortcutsDialog from '$lib/room/ShortcutsDialog.svelte';
@@ -81,6 +82,8 @@
   let theater = false;
   let miniPlayer = false;
   let fullscreen = false;
+  // Media id whose skip overlay the viewer waved away; reset when the video changes.
+  let skipOverlayDismissed = '';
   let diagnostics = { drift: 0, state: 'loading', correctedAt: null as number | null };
   let diagnosticEvents: DiagnosticEvent[] = [];
   let online = true;
@@ -881,6 +884,11 @@
         void toggleFullscreen();
       } else if (key === 'm') {
         toggleMute();
+      } else if (key === 'n') {
+        if (room.queue.length && can('queue.skip')) {
+          event.preventDefault();
+          void command('queue.skip', {}, { silentStale: true });
+        }
       } else if (key === 'i') {
         miniPlayer = !miniPlayer;
       } else if (/^[0-9]$/.test(key)) {
@@ -1540,6 +1548,28 @@
     }
     return null;
   })();
+  // Outro detection for the fullscreen skip overlay. The player bar disappears with
+  // the fullscreen element, so the overlay is the only skip affordance there; it
+  // arms itself well before the end — as soon as SponsorBlock marks an outro or the
+  // video reaches its end screen (the last 8% of the runtime, clamped to 15–45 s)
+  // — instead of the old 12-second mini card nobody caught in time.
+  $: skipCue = (() => {
+    if (!room?.playback.media || mediaDuration <= 0) return null;
+    const pos = Math.min(mediaDuration, Math.max(0, livePosition(nowTick)));
+    const remaining = Math.max(0, mediaDuration - pos);
+    const outroSegment = (room.playback.segments ?? []).find((segment) => segment.category === 'outro');
+    const windowSec = Math.min(45, Math.max(15, mediaDuration * 0.08));
+    const inOutro = !!outroSegment && pos >= Math.max(0, outroSegment.start - 3);
+    if (!inOutro && remaining > windowSec) return null;
+    return { remaining, outro: inOutro };
+  })();
+  $: showSkipOverlay =
+    fullscreen &&
+    !countdownEnd &&
+    !!nextUpItem &&
+    !!room?.playback.media &&
+    caps['queue.skip'] === true &&
+    skipOverlayDismissed !== room.playback.media.id;
 </script>
 
 <svelte:head><title>{hiddenUnread ? `(${hiddenUnread}) ` : ''}{room?.label || roomId} · KoalaParty</title></svelte:head>
@@ -1736,7 +1766,7 @@
                 {/each}
               </div>
             {/if}
-            {#if nextUpRemaining !== null && nextUpItem}
+            {#if nextUpRemaining !== null && nextUpItem && !fullscreen}
               <div class="next-up-card" transition:fly={{ y: 20, duration: 250 }}>
                 <span class="next-up-badge">{$t('room.nextUpIn', { seconds: nextUpRemaining })}</span>
                 <div class="next-up-body">
@@ -1751,6 +1781,16 @@
                   {/if}
                 </div>
               </div>
+            {/if}
+            {#if showSkipOverlay && nextUpItem && room.playback.media}
+              <SkipOverlay
+                item={nextUpItem}
+                remaining={skipCue?.remaining ?? null}
+                outro={skipCue?.outro ?? false}
+                pending={commandPending}
+                onSkip={() => command('queue.skip', {}, { silentStale: true })}
+                onDismiss={() => (skipOverlayDismissed = room?.playback.media?.id ?? '')}
+              />
             {/if}
             {#if dropActive}<div class="drop-zone" transition:fade={{ duration: 120 }}>
                 <span>{$t('room.dropHere')}</span>

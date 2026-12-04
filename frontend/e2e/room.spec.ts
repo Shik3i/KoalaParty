@@ -1049,3 +1049,40 @@ test('short links, countdown starts, cinema mode and the German interface', asyn
   await expect(member.getByRole('tab', { name: /People/ })).toBeVisible();
   await Promise.all([ownerContext.close(), memberContext.close()]);
 });
+
+test('fullscreen shows a large skip button that arms itself before the end screen', async ({ page }) => {
+  await page.route('**/iframe_api', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: fakeYouTubeAPI }),
+  );
+  await page.goto('/');
+  const roomId = await createRoomWithVideo(page);
+  await page.getByLabel('YouTube URL').fill(`https://youtu.be/${E2E_QUEUE_VIDEO_ID}`);
+  await page.getByRole('button', { name: 'Add to queue' }).click();
+  await expect(page.locator('.queue li')).toHaveCount(1);
+
+  // The player bar is not part of the fullscreen element, so the overlay is the only
+  // way to skip there — it must be there before the outro, not from the last 12 s.
+  await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  const overlay = page.locator('.skip-overlay');
+  await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.text small')).toHaveText('Up next');
+  await expect(overlay).not.toHaveClass(/urgent/);
+
+  expect((await command(page, roomId, 'player.seek', { position: 88 })).status).toBe(200);
+  await expect(overlay).toHaveClass(/urgent/);
+  await expect(overlay.locator('.text small')).toHaveText('Next in 12s');
+
+  const skip = page.waitForResponse((response) => {
+    if (!response.url().endsWith('/commands') || response.request().method() !== 'POST') return false;
+    return response.request().postDataJSON().type === 'queue.skip';
+  });
+  await overlay.locator('.skip-card').click();
+  expect((await skip).status()).toBe(200);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as Window & { __koalaFakePlayer: FakePlayerHarness }).__koalaFakePlayer.videoId),
+    )
+    .toBe(E2E_QUEUE_VIDEO_ID);
+  await expect(page.locator('.skip-overlay')).toHaveCount(0);
+});

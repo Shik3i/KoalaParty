@@ -106,6 +106,12 @@ export const en = {
   'player.skipNext': 'Skip to next video',
   'player.voteSkip': 'Vote skip {votes}/{needed}',
   'player.voteSkipHint': 'Skip when most people vote',
+  'player.skipNow': 'Next video',
+  'player.upNext': 'Up next',
+  'player.outroDetected': 'Outro detected',
+  'player.nextIn': 'Next in {seconds}s',
+  'player.skipTo': 'Skip to {title}',
+  'player.skipHide': 'Hide skip button',
   'player.fullscreen': 'Fullscreen',
   'player.exitFullscreen': 'Exit fullscreen',
   'player.fullscreenHint': 'Fullscreen with reactions (F)',
@@ -378,6 +384,7 @@ export const en = {
   'shortcuts.chat': 'Open chat',
   'shortcuts.react': 'Send a reaction',
   'shortcuts.views': 'Fullscreen · theater · mini-player',
+  'shortcuts.skip': 'Skip to the next video in the queue',
   'shortcuts.playNow': 'In the add box: play now for everyone',
 
   // Recap

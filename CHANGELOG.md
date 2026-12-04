@@ -4,6 +4,10 @@ All notable changes are documented here. KoalaParty follows semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- **Fullscreen skip overlay:** The player bar is not part of the fullscreen element, so fullscreen used to offer only a 12-second mini card. A large next-video button now sits above YouTube's controls with the queued thumbnail and title, and it arms itself for the outro: from 15–45 s before the end (8% of the runtime) or as soon as SponsorBlock reports an outro, it grows into a prominent call-to-action with a live countdown ("Outro detected" / "Next in 12s"). Dismissable per video, and <kbd>N</kbd> skips from anywhere in the room.
+
 ## [0.17.0] - 2026-10-25
 
 ### Added

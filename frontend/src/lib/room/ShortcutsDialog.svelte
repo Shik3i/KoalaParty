@@ -22,6 +22,8 @@
     <dd>{$t('shortcuts.react')}</dd>
     <dt><kbd>F</kbd> · <kbd>T</kbd> · <kbd>I</kbd></dt>
     <dd>{$t('shortcuts.views')}</dd>
+    <dt><kbd>N</kbd></dt>
+    <dd>{$t('shortcuts.skip')}</dd>
     <dt><kbd>M</kbd></dt>
     <dd>{$t('player.mute')}</dd>
     <dt><kbd>Shift</kbd>+<kbd>Enter</kbd></dt>
