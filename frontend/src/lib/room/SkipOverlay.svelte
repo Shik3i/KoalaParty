@@ -10,6 +10,7 @@
   let {
     item,
     remaining = null,
+    windowSeconds = null,
     outro = false,
     pending = false,
     onSkip,
@@ -17,6 +18,7 @@
   }: {
     item: QueueItem;
     remaining?: number | null;
+    windowSeconds?: number | null;
     outro?: boolean;
     pending?: boolean;
     onSkip: () => void;
@@ -24,6 +26,10 @@
   } = $props();
 
   const seconds = $derived(remaining === null ? null : Math.max(1, Math.ceil(remaining)));
+  // Share of the end window still left, drives the countdown bar (1 → 0).
+  const progress = $derived(
+    remaining === null || !windowSeconds ? null : Math.min(1, Math.max(0, remaining / windowSeconds)),
+  );
   const urgent = $derived(outro || (seconds !== null && seconds <= 20));
   const caption = $derived(
     outro ? $t('player.outroDetected') : seconds !== null ? $t('player.nextIn', { seconds }) : $t('player.upNext'),
@@ -54,6 +60,9 @@
       <SkipForward size={20} weight="fill" />
       <span>{$t('player.skipNow')}</span>
     </span>
+    {#if urgent && progress !== null}
+      <span class="countdown" aria-hidden="true" style:transform="scaleX({progress})"></span>
+    {/if}
   </button>
   <button
     class="hide"
@@ -70,11 +79,16 @@
   .skip-overlay {
     position: absolute;
     right: clamp(0.75rem, 2vw, 1.6rem);
-    bottom: clamp(4.5rem, 9vh, 6.5rem);
+    /* Clear of YouTube's own control row and its fullscreen/"more videos" buttons,
+       which sit in the bottom ~150 px of the embed. */
+    bottom: clamp(10rem, 18vh, 12rem);
     z-index: 8;
     width: min(460px, calc(100vw - 2rem));
     pointer-events: auto;
     animation: skip-in 0.24s ease-out;
+    /* The card is always dark (it sits on video), but light themes use a deep accent:
+       lift it towards white so text and the call-to-action keep their contrast. */
+    --skip-accent: color-mix(in oklab, var(--accent-primary, #62e7a2) 62%, #fff);
   }
   .skip-card {
     display: flex;
@@ -84,21 +98,24 @@
     padding: 0.6rem 0.7rem;
     text-align: left;
     color: #fff;
-    background: rgba(8, 14, 11, 0.78);
+    background: rgba(8, 14, 11, 0.88);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 14px;
     box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(14px);
     cursor: pointer;
+    position: relative;
+    overflow: hidden;
     transition:
       transform 0.16s ease,
       border-color 0.16s ease,
-      background 0.16s ease;
+      background 0.16s ease,
+      padding 0.2s ease;
   }
   .skip-card:hover:not(:disabled),
   .skip-card:focus-visible {
     transform: translateY(-2px);
-    border-color: var(--accent-primary, #62e7a2);
+    border-color: var(--skip-accent);
     background: rgba(10, 18, 13, 0.9);
   }
   .skip-card:disabled {
@@ -114,7 +131,10 @@
     overflow: hidden;
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.1);
-    color: var(--accent-primary, #62e7a2);
+    color: var(--skip-accent);
+    transition:
+      width 0.2s ease,
+      height 0.2s ease;
   }
   .thumb img {
     width: 100%;
@@ -132,7 +152,7 @@
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--accent-primary, #62e7a2);
+    color: var(--skip-accent);
   }
   .text b {
     font-size: 0.92rem;
@@ -155,12 +175,12 @@
   }
   .hide {
     position: absolute;
-    top: -0.45rem;
-    right: -0.45rem;
+    top: -0.55rem;
+    right: -0.55rem;
     display: grid;
     place-items: center;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.75rem;
+    height: 1.75rem;
     padding: 0;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.22);
@@ -168,16 +188,35 @@
     color: #fff;
     cursor: pointer;
   }
-  .hide:hover {
+  .hide:hover,
+  .hide:focus-visible {
     background: rgba(24, 34, 28, 0.95);
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+  /* Invisible hit area so the small round button stays easy to tap. */
+  .hide::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem;
+  }
+  .countdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--skip-accent);
+    transform-origin: left center;
+    transition: transform 0.5s linear;
   }
   /* Outro / end screen: make the button impossible to miss. */
   .urgent .skip-card {
     padding: 0.85rem 0.9rem;
-    border-color: var(--accent-primary, #62e7a2);
+    border-color: var(--skip-accent);
     box-shadow:
       0 18px 46px rgba(0, 0, 0, 0.55),
-      0 0 0 2px color-mix(in srgb, var(--accent-primary, #62e7a2) 35%, transparent);
+      0 0 0 2px color-mix(in srgb, var(--skip-accent) 35%, transparent);
+    animation: skip-glow 2.4s ease-in-out infinite;
   }
   .urgent .thumb {
     width: 104px;
@@ -191,9 +230,17 @@
   }
   .urgent .action {
     padding: 0.8rem 1.15rem;
-    background: var(--accent-primary, #62e7a2);
+    background: var(--skip-accent);
     color: #05160d;
     font-size: 1rem;
+  }
+  @keyframes skip-glow {
+    50% {
+      box-shadow:
+        0 18px 46px rgba(0, 0, 0, 0.55),
+        0 0 0 4px color-mix(in srgb, var(--skip-accent) 22%, transparent),
+        0 0 32px color-mix(in srgb, var(--skip-accent) 30%, transparent);
+    }
   }
   @keyframes skip-in {
     from {
@@ -209,14 +256,19 @@
     .skip-overlay {
       animation: none;
     }
-    .skip-card {
+    .skip-card,
+    .thumb,
+    .countdown {
       transition: none;
+    }
+    .urgent .skip-card {
+      animation: none;
     }
   }
   @media (max-width: 640px) {
     .skip-overlay {
       right: 0.6rem;
-      bottom: 4.2rem;
+      bottom: 7rem;
       width: calc(100vw - 1.2rem);
     }
     .urgent .thumb {

@@ -5,8 +5,10 @@ import {
   DEFAULT_AMBILIGHT,
   generatePaletteFromSeed,
   initialAmbilight,
+  quadrantPalette,
   resetAmbilight,
   updateAmbilight,
+  vividColor,
 } from './ambilight';
 
 describe('ambilight state & persistence', () => {
@@ -45,5 +47,44 @@ describe('ambilight state & persistence', () => {
     expect(p1).toEqual(p2);
     expect(p1).toHaveLength(4);
     expect(p1[0]).toMatch(/^hsl\(\d+,\s*82%,\s*58%\)$/);
+  });
+});
+
+describe('adaptive palette sampling', () => {
+  const hsl = (value: string) =>
+    value
+      .match(/^hsl\((\d+), (\d+)%, (\d+)%\)$/)!
+      .slice(1)
+      .map(Number);
+
+  it('lifts dark, muddy averages into a visible glow while keeping the hue', () => {
+    const [h, s, l] = hsl(vividColor(40, 10, 10));
+    expect(h).toBe(0);
+    expect(s).toBeGreaterThanOrEqual(62);
+    expect(l).toBeGreaterThanOrEqual(42);
+  });
+
+  it('keeps grey regions neutral and clamps glaring whites', () => {
+    const [, s, l] = hsl(vividColor(250, 250, 250));
+    expect(s).toBeLessThan(8);
+    expect(l).toBeLessThanOrEqual(66);
+  });
+
+  it('averages each quadrant independently', () => {
+    const width = 4;
+    const height = 2;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        // left half red, right half blue
+        data.set(x < 2 ? [200, 0, 0, 255] : [0, 0, 200, 255], i);
+      }
+    }
+    const [tl, tr, bl, br] = quadrantPalette(data, width, height).map((c) => hsl(c)[0]);
+    expect(tl).toBe(0);
+    expect(bl).toBe(0);
+    expect(tr).toBe(240);
+    expect(br).toBe(240);
   });
 });

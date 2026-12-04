@@ -2,11 +2,22 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
-## [Unreleased]
+## [0.18.0] - 2026-12-04
 
 ### Added
 
 - **Fullscreen skip overlay:** The player bar is not part of the fullscreen element, so fullscreen used to offer only a 12-second mini card. A large next-video button now sits above YouTube's controls with the queued thumbnail and title, and it arms itself for the outro: from 15–45 s before the end (8% of the runtime) or as soon as SponsorBlock reports an outro, it grows into a prominent call-to-action with a live countdown ("Outro detected" / "Next in 12s"). Dismissable per video, and <kbd>N</kbd> skips from anywhere in the room.
+
+### Changed
+
+- **Ambilight polish:** The video-adaptive mode now averages the four quadrants of the thumbnail instead of reading single corner pixels and lifts dark or muddy averages into a luminous band, so dark videos still glow in their own colours. Palette changes between videos cross-fade smoothly, the glow settles down while playback is paused, the custom colour now breathes gently while playing, and light themes get a softer glow. Sampled palettes are cached per thumbnail.
+- **Ambilight popover:** Mode buttons sit in an even grid ("Off" spans the last row), selected mode and colour are announced via `aria-pressed`, and all controls show the focus ring.
+- **Skip overlay:** Sits clear of YouTube's own fullscreen controls, keeps its contrast on every theme (light accents are lifted on the always-dark card), shows a shrinking countdown bar and a soft pulse in the outro, and the hide button got a larger tap target.
+
+### Fixed
+
+- **Ambilight hard edges:** A masked element is clipped to its own box, so the blur spill-over still ended in a straight line above and beside the player. The glow now has room to fade and uses a feathered rectangular mask that reaches zero exactly at the edge.
+- **Ambilight performance:** The adaptive mode no longer animates `filter` (which re-rasterised the whole blurred layer every frame), and dragging the brightness or softness slider no longer re-fetches and re-samples the thumbnail on every input event.
 
 ## [0.17.0] - 2026-10-25
 

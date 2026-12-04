@@ -13,13 +13,19 @@
 
   let palette = $state<[string, string, string, string]>(['#00e5ff', '#a855f7', '#ff7a00', '#10b981']);
 
+  // Only the mode matters for sampling: dragging the intensity/blur sliders must
+  // not re-run the effect (and refetch the thumbnail) on every input event.
+  const adaptive = $derived($ambilight.mode === 'dynamic-thumbnail');
+  // JSON string quoting is valid CSS string syntax and keeps quotes in a URL from
+  // breaking out of url().
+  const thumbnailUrl = $derived(thumbnail ? `url(${JSON.stringify(thumbnail)})` : '');
+
   $effect(() => {
+    if (!adaptive) return;
     let active = true;
-    if ($ambilight.mode === 'dynamic-thumbnail') {
-      void extractPalette(thumbnail || '', videoId || 'koala').then((colors) => {
-        if (active) palette = colors;
-      });
-    }
+    void extractPalette(thumbnail || '', videoId || 'koala').then((colors) => {
+      if (active) palette = colors;
+    });
     return () => {
       active = false;
     };
@@ -29,13 +35,16 @@
 {#if $ambilight.mode !== 'off'}
   <div
     class="ambient-container"
+    class:paused={!playing}
     aria-hidden="true"
     style="--blur: {$ambilight.blur}px; --opacity: {$ambilight.intensity};"
   >
     {#if $ambilight.mode === 'thumbnail' && thumbnail}
-      <div class="ambient ambient-thumb" style="background-image: url('{thumbnail}');"></div>
+      {#key thumbnail}
+        <div class="ambient ambient-thumb" style:background-image={thumbnailUrl}></div>
+      {/key}
     {:else if $ambilight.mode === 'static'}
-      <div class="ambient ambient-static" style="--color: {$ambilight.color};"></div>
+      <div class="ambient ambient-static" class:playing style="--color: {$ambilight.color};"></div>
     {:else if $ambilight.mode === 'dynamic-thumbnail'}
       <div
         class="ambient ambient-adaptive"
@@ -54,35 +63,70 @@
 {/if}
 
 <style>
+  /* Registered so palette changes between videos cross-fade instead of jumping
+     (gradients themselves are not interpolable, typed custom properties are). */
+  @property --c1 {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #00e5ff;
+  }
+  @property --c2 {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #a855f7;
+  }
+  @property --c3 {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #ff7a00;
+  }
+  @property --c4 {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #10b981;
+  }
+
   .ambient-container {
+    /* The glow needs room to fade out: a masked element is clipped to its own box,
+       so blur spill-over past the edge would end in a hard rectangular line. */
+    --spread: calc(var(--blur, 52px) * 1.25);
     position: absolute;
-    inset: -45px -35px;
+    inset: calc(var(--spread) * -1);
     z-index: -1;
     pointer-events: none;
     user-select: none;
     overflow: visible;
-    transform: translateZ(0);
+    opacity: 1;
+    transition: opacity 0.9s ease;
+  }
+
+  /* Paused: the glow settles down instead of competing with the paused frame. */
+  .ambient-container.paused {
+    opacity: 0.6;
   }
 
   .ambient {
     position: absolute;
     inset: 0;
-    filter: blur(var(--blur, 52px)) saturate(1.75) brightness(1.08);
+    filter: blur(var(--blur, 52px)) saturate(1.6);
     opacity: var(--opacity, 0.75);
     transform: scale(1.04) translateZ(0);
-    will-change: transform, opacity, filter;
     backface-visibility: hidden;
-    mask-image: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 92%);
-    -webkit-mask-image: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 92%);
-    transition:
-      opacity 0.4s ease,
-      filter 0.4s ease;
+    /* Soft rounded-rectangle falloff that reaches zero exactly at the box edge. */
+    --fade-x: linear-gradient(to right, transparent, #000 var(--spread), #000 calc(100% - var(--spread)), transparent);
+    --fade-y: linear-gradient(to bottom, transparent, #000 var(--spread), #000 calc(100% - var(--spread)), transparent);
+    mask-image: var(--fade-x), var(--fade-y);
+    mask-composite: intersect;
+    -webkit-mask-image: var(--fade-x), var(--fade-y);
+    -webkit-mask-composite: source-in;
+    transition: opacity 0.4s ease;
   }
 
   /* 1. Thumbnail mode */
   .ambient-thumb {
     background-size: cover;
     background-position: center;
+    animation: glowIn 0.9s ease both;
   }
 
   /* 2. Static Custom Color */
@@ -95,76 +139,85 @@
     );
   }
 
+  .ambient-static.playing {
+    animation: breathe 7s ease-in-out infinite alternate;
+  }
+
   /* 3. Adaptive Video-Thumbnail Mode */
   .ambient-adaptive {
     background:
-      radial-gradient(circle at 10% 15%, var(--c1) 0%, transparent 60%),
-      radial-gradient(circle at 90% 15%, var(--c2) 0%, transparent 60%),
-      radial-gradient(circle at 15% 85%, var(--c3) 0%, transparent 60%),
-      radial-gradient(circle at 85% 85%, var(--c4) 0%, transparent 60%);
+      radial-gradient(circle at 10% 15%, var(--c1) 0%, transparent 62%),
+      radial-gradient(circle at 90% 15%, var(--c2) 0%, transparent 62%),
+      radial-gradient(circle at 15% 85%, var(--c3) 0%, transparent 62%),
+      radial-gradient(circle at 85% 85%, var(--c4) 0%, transparent 62%);
     transition:
-      background 1.2s ease,
+      --c1 1.4s ease,
+      --c2 1.4s ease,
+      --c3 1.4s ease,
+      --c4 1.4s ease,
       opacity 0.6s ease;
   }
 
+  /* Transform-only motion: animating filter would re-rasterise the whole blurred
+     layer every frame. */
   .ambient-adaptive.playing {
+    will-change: transform;
     animation: pulseAdaptive 9s ease-in-out infinite alternate;
   }
 
   @keyframes pulseAdaptive {
     0% {
       transform: scale(1.03) rotate(0deg);
-      filter: blur(var(--blur, 52px)) saturate(1.75) brightness(1.05);
     }
     50% {
-      transform: scale(1.07) rotate(1deg);
-      filter: blur(calc(var(--blur, 52px) * 1.15)) saturate(2) brightness(1.15);
+      transform: scale(1.08) rotate(1deg);
     }
     100% {
       transform: scale(1.03) rotate(-1deg);
-      filter: blur(var(--blur, 52px)) saturate(1.75) brightness(1.05);
+    }
+  }
+
+  @keyframes breathe {
+    from {
+      transform: scale(1.02);
+    }
+    to {
+      transform: scale(1.07);
+    }
+  }
+
+  @keyframes glowIn {
+    from {
+      opacity: 0;
     }
   }
 
   /* 4. Dynamic Aurora Mode */
-  .ambient-aurora {
-    position: absolute;
-    inset: 0;
-    filter: blur(var(--blur, 52px));
-    opacity: var(--opacity, 0.75);
-    transform: scale(1.04) translateZ(0);
-    will-change: transform, opacity, filter;
-    backface-visibility: hidden;
-    mask-image: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 92%);
-    -webkit-mask-image: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 92%);
-  }
-
   .aurora-blob {
     position: absolute;
     inset: -15%;
     border-radius: 50%;
     mix-blend-mode: screen;
+    animation-play-state: paused;
   }
 
   .aurora-1 {
     background: radial-gradient(circle at 25% 30%, #00e5ff 0%, transparent 65%);
-    animation: floatBlob1 14s ease-in-out infinite alternate;
-    animation-play-state: paused;
+    animation: floatBlob1 14s ease-in-out infinite alternate paused;
   }
 
   .aurora-2 {
     background: radial-gradient(circle at 75% 70%, #a855f7 0%, transparent 65%);
-    animation: floatBlob2 18s ease-in-out infinite alternate;
-    animation-play-state: paused;
+    animation: floatBlob2 18s ease-in-out infinite alternate paused;
   }
 
   .aurora-3 {
     background: radial-gradient(circle at 60% 25%, #ff5722 0%, transparent 65%);
-    animation: floatBlob3 12s ease-in-out infinite alternate;
-    animation-play-state: paused;
+    animation: floatBlob3 12s ease-in-out infinite alternate paused;
   }
 
   .ambient-aurora.playing .aurora-blob {
+    will-change: transform;
     animation-play-state: running;
   }
 
@@ -204,10 +257,26 @@
     }
   }
 
+  /* Light themes: screen-blended neon on white reads as a dirty halo; keep it softer. */
+  :global([data-theme='light']) .ambient {
+    filter: blur(var(--blur, 52px)) saturate(1.35);
+    opacity: calc(var(--opacity, 0.75) * 0.8);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :global(:root:not([data-theme='dark'])) .ambient {
+      filter: blur(var(--blur, 52px)) saturate(1.35);
+      opacity: calc(var(--opacity, 0.75) * 0.8);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .ambient-adaptive.playing,
+    .ambient,
     .aurora-blob {
       animation: none !important;
+    }
+    .ambient-adaptive {
+      transition: opacity 0.6s ease;
     }
   }
 </style>

@@ -1561,7 +1561,11 @@
     const windowSec = Math.min(45, Math.max(15, mediaDuration * 0.08));
     const inOutro = !!outroSegment && pos >= Math.max(0, outroSegment.start - 3);
     if (!inOutro && remaining > windowSec) return null;
-    return { remaining, outro: inOutro };
+    return {
+      remaining,
+      windowSec: inOutro && outroSegment ? Math.max(windowSec, mediaDuration - outroSegment.start) : windowSec,
+      outro: inOutro,
+    };
   })();
   $: showSkipOverlay =
     fullscreen &&
@@ -1786,6 +1790,7 @@
               <SkipOverlay
                 item={nextUpItem}
                 remaining={skipCue?.remaining ?? null}
+                windowSeconds={skipCue?.windowSec ?? null}
                 outro={skipCue?.outro ?? false}
                 pending={commandPending}
                 onSkip={() => command('queue.skip', {}, { silentStale: true })}

@@ -65,6 +65,7 @@
             type="button"
             class="mode-btn"
             class:active={$ambilight.mode === mode.value}
+            aria-pressed={$ambilight.mode === mode.value}
             onclick={() => selectMode(mode.value)}
           >
             {$t(mode.labelKey as any)}
@@ -85,6 +86,7 @@
               class:selected={$ambilight.color.toLowerCase() === swatch.value.toLowerCase()}
               style="--swatch: {swatch.value};"
               title={swatch.label}
+              aria-pressed={$ambilight.color.toLowerCase() === swatch.value.toLowerCase()}
               onclick={() => selectColor(swatch.value)}
               aria-label={swatch.label}
             ></button>
@@ -92,6 +94,7 @@
           <label class="custom-color-picker" title={$t('ambilight.color')}>
             <input
               type="color"
+              aria-label={$t('ambilight.color')}
               value={$ambilight.color}
               oninput={(e) => updateAmbilight({ color: e.currentTarget.value })}
             />
@@ -153,7 +156,7 @@
     position: absolute;
     bottom: calc(100% + 0.55rem);
     right: 0;
-    width: 290px;
+    width: 312px;
     background: var(--surface-panel);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
@@ -222,12 +225,30 @@
     color: var(--text-secondary);
     cursor: pointer;
     text-align: center;
-    transition: all 0.15s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+      background 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  /* Odd mode count: let the last one ("Off") span the row instead of dangling. */
+  .mode-btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .mode-btn:hover {
     color: var(--text-primary);
     background: var(--surface-hover);
+  }
+
+  .mode-btn:focus-visible,
+  .swatch-btn:focus-visible,
+  .custom-color-picker:focus-within .picker-preview {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 
   .mode-btn.active {

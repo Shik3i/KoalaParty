@@ -102,39 +102,103 @@ export function generatePaletteFromSeed(seed: string): [string, string, string, 
 }
 
 const rgbToHex = (r: number, g: number, b: number) =>
-  '#' + [r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
 
 /**
- * Attempts to extract corner colors from a thumbnail. If CORS prevents canvas read,
- * smoothly falls back to a deterministic harmonious palette.
+ * Turns a sampled average into a colour that actually glows: averaged thumbnail
+ * regions are usually muddy (dark scenes, letterboxing, skin tones), and a blurred
+ * near-black gradient is invisible. Saturation and lightness are pulled into a
+ * luminous band while the hue is kept; truly grey regions stay neutral.
  */
-export async function extractPalette(url: string, seed = 'default'): Promise<[string, string, string, string]> {
-  if (typeof window === 'undefined' || !url) return generatePaletteFromSeed(seed);
+export function vividColor(r: number, g: number, b: number): string {
+  const [h, s, l] = rgbToHsl(r, g, b);
+  const sat = s < 0.08 ? s * 0.5 : Math.min(0.92, Math.max(0.62, s * 1.4));
+  const light = Math.min(0.62, Math.max(0.42, l));
+  return `hsl(${Math.round(h)}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)`;
+}
 
-  return new Promise((resolve) => {
+/**
+ * Averages the four quadrants of an RGBA pixel buffer (top-left, top-right,
+ * bottom-left, bottom-right) — far steadier than reading single corner pixels,
+ * which a browser's downscaler fills with whatever pixel it happened to pick.
+ */
+export function quadrantPalette(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+): [string, string, string, string] {
+  const halfW = Math.max(1, Math.floor(width / 2));
+  const halfH = Math.max(1, Math.floor(height / 2));
+  const quadrant = (x0: number, y0: number) => {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let n = 0;
+    for (let y = y0; y < Math.min(height, y0 + halfH); y++) {
+      for (let x = x0; x < Math.min(width, x0 + halfW); x++) {
+        const i = (y * width + x) * 4;
+        if (data[i + 3] === 0) continue;
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+        n++;
+      }
+    }
+    return n ? vividColor(r / n, g / n, b / n) : rgbToHex(0, 0, 0);
+  };
+  return [
+    quadrant(0, 0),
+    quadrant(width - halfW, 0),
+    quadrant(0, height - halfH),
+    quadrant(width - halfW, height - halfH),
+  ];
+}
+
+const paletteCache = new Map<string, Promise<[string, string, string, string]>>();
+
+/**
+ * Samples the thumbnail's four quadrants for the adaptive glow. If CORS prevents
+ * reading the canvas, falls back to a deterministic harmonious palette. Results
+ * are cached per URL, so slider drags or re-renders never refetch the image.
+ */
+export function extractPalette(url: string, seed = 'default'): Promise<[string, string, string, string]> {
+  if (typeof window === 'undefined' || !url) return Promise.resolve(generatePaletteFromSeed(seed));
+  const cached = paletteCache.get(url);
+  if (cached) return cached;
+
+  const result = new Promise<[string, string, string, string]>((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
 
     const fallback = () => resolve(generatePaletteFromSeed(seed || url));
 
     img.onload = () => {
       try {
+        const width = 32;
+        const height = 18;
         const canvas = document.createElement('canvas');
-        canvas.width = 4;
-        canvas.height = 4;
+        canvas.width = width;
+        canvas.height = height;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return fallback();
-
-        ctx.drawImage(img, 0, 0, 4, 4);
-        const data = ctx.getImageData(0, 0, 4, 4).data;
-
-        // Top-left (0,0), Top-right (3,0), Bottom-left (0,3), Bottom-right (3,3)
-        const c1 = rgbToHex(data[0], data[1], data[2]);
-        const c2 = rgbToHex(data[12], data[13], data[14]);
-        const c3 = rgbToHex(data[48], data[49], data[50]);
-        const c4 = rgbToHex(data[60], data[61], data[62]);
-
-        resolve([c1, c2, c3, c4]);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(quadrantPalette(ctx.getImageData(0, 0, width, height).data, width, height));
       } catch {
         fallback();
       }
@@ -143,4 +207,7 @@ export async function extractPalette(url: string, seed = 'default'): Promise<[st
     img.onerror = fallback;
     img.src = url;
   });
+  paletteCache.set(url, result);
+  if (paletteCache.size > 40) paletteCache.delete(paletteCache.keys().next().value as string);
+  return result;
 }
