@@ -2,6 +2,16 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
+## [0.18.1] - 2026-12-05
+
+### Fixed
+
+- **Ambilight starved the page without a GPU:** The gradient modes (Aurora, video-adaptive, custom colour) ran a `filter: blur()` over animated content, which has to be recomputed every frame. With software rendering this dropped a room from 60 to about 10 fps and blocked Firefox's main thread for tens of milliseconds at a time, so on busy machines clicks and typing arrived late or seemed to do nothing (the cause of the intermittent Firefox failures on CI). Radial gradients that run out to transparent are already soft, so these modes no longer use a filter; the mask and opacity now sit on a still frame and only an inner layer moves by transform, and the Aurora blobs no longer need `mix-blend-mode`. Measured on one CPU in Firefox: main-thread lag from 44 ms to 1 ms, frame time halved; Chromium back to 60 fps. Only the thumbnail mode, which never animates, still blurs. The slow glow motion is also stepped at 4 fps instead of running at full frame rate, which roughly halves the Ambilight's CPU use in Firefox (Aurora 98 % to 54 % of one core, video-adaptive 97 % to 48 %); at this speed and softness the steps are not visible.
+
+### Changed
+
+- **CI:** Failed browser tests now upload their Playwright traces as a workflow artifact, so a failure on a runner can be replayed instead of guessed at.
+
 ## [0.18.0] - 2026-12-04
 
 ### Added

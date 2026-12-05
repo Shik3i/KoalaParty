@@ -44,13 +44,17 @@
         <div class="ambient ambient-thumb" style:background-image={thumbnailUrl}></div>
       {/key}
     {:else if $ambilight.mode === 'static'}
-      <div class="ambient ambient-static" class:playing style="--color: {$ambilight.color};"></div>
+      <div class="ambient" style="--color: {$ambilight.color};">
+        <div class="layer ambient-static" class:playing></div>
+      </div>
     {:else if $ambilight.mode === 'dynamic-thumbnail'}
-      <div
-        class="ambient ambient-adaptive"
-        class:playing
-        style="--c1: {palette[0]}; --c2: {palette[1]}; --c3: {palette[2]}; --c4: {palette[3]};"
-      ></div>
+      <div class="ambient">
+        <div
+          class="layer ambient-adaptive"
+          class:playing
+          style="--c1: {palette[0]}; --c2: {palette[1]}; --c3: {palette[2]}; --c4: {palette[3]};"
+        ></div>
+      </div>
     {:else}
       <!-- Dynamic Aurora -->
       <div class="ambient ambient-aurora" class:playing>
@@ -105,13 +109,14 @@
     opacity: 0.6;
   }
 
+  /* No filter on the gradient modes: radial gradients that run out to transparent
+     are already soft, and a blur over animated content has to be recomputed every
+     frame. Without a GPU that took a page from 60 to ~10 fps and starved the main
+     thread (clicks and typing arrived seconds late on CI runners). */
   .ambient {
     position: absolute;
     inset: 0;
-    filter: blur(var(--blur, 52px)) saturate(1.6);
     opacity: var(--opacity, 0.75);
-    transform: scale(1.04) translateZ(0);
-    backface-visibility: hidden;
     /* Soft rounded-rectangle falloff that reaches zero exactly at the box edge. */
     --fade-x: linear-gradient(to right, transparent, #000 var(--spread), #000 calc(100% - var(--spread)), transparent);
     --fade-y: linear-gradient(to bottom, transparent, #000 var(--spread), #000 calc(100% - var(--spread)), transparent);
@@ -122,8 +127,17 @@
     transition: opacity 0.4s ease;
   }
 
-  /* 1. Thumbnail mode */
+  /* The masked, translucent frame above stays still; only this inner layer moves,
+     so motion is a cheap transform of an already painted layer. */
+  .layer {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* 1. Thumbnail mode: a photo needs a real blur, but it never animates, so the
+     blurred layer is rasterised once. */
   .ambient-thumb {
+    filter: blur(var(--blur, 52px)) saturate(1.6);
     background-size: cover;
     background-position: center;
     animation: glowIn 0.9s ease both;
@@ -139,8 +153,12 @@
     );
   }
 
+  /* Motion is stepped on a shared 4 fps grid (steps() applies per keyframe
+     segment: segment length / 0.25s). The glow is soft and slow, so the steps are
+     invisible, but every frame is a repaint of a viewport-sized layer without a
+     GPU; continuous 60 fps motion doubled the page's CPU use on CI runners. */
   .ambient-static.playing {
-    animation: breathe 7s ease-in-out infinite alternate;
+    animation: breathe 7s steps(28) infinite alternate;
   }
 
   /* 3. Adaptive Video-Thumbnail Mode */
@@ -158,11 +176,9 @@
       opacity 0.6s ease;
   }
 
-  /* Transform-only motion: animating filter would re-rasterise the whole blurred
-     layer every frame. */
   .ambient-adaptive.playing {
     will-change: transform;
-    animation: pulseAdaptive 9s ease-in-out infinite alternate;
+    animation: pulseAdaptive 9s steps(18) infinite alternate;
   }
 
   @keyframes pulseAdaptive {
@@ -197,23 +213,22 @@
     position: absolute;
     inset: -15%;
     border-radius: 50%;
-    mix-blend-mode: screen;
     animation-play-state: paused;
   }
 
   .aurora-1 {
     background: radial-gradient(circle at 25% 30%, #00e5ff 0%, transparent 65%);
-    animation: floatBlob1 14s ease-in-out infinite alternate paused;
+    animation: floatBlob1 14s steps(28) infinite alternate paused;
   }
 
   .aurora-2 {
     background: radial-gradient(circle at 75% 70%, #a855f7 0%, transparent 65%);
-    animation: floatBlob2 18s ease-in-out infinite alternate paused;
+    animation: floatBlob2 18s steps(36) infinite alternate paused;
   }
 
   .aurora-3 {
     background: radial-gradient(circle at 60% 25%, #ff5722 0%, transparent 65%);
-    animation: floatBlob3 12s ease-in-out infinite alternate paused;
+    animation: floatBlob3 12s steps(24) infinite alternate paused;
   }
 
   .ambient-aurora.playing .aurora-blob {
@@ -257,16 +272,20 @@
     }
   }
 
-  /* Light themes: screen-blended neon on white reads as a dirty halo; keep it softer. */
+  /* Light themes: neon on white reads as a dirty halo; keep it softer. */
   :global([data-theme='light']) .ambient {
-    filter: blur(var(--blur, 52px)) saturate(1.35);
     opacity: calc(var(--opacity, 0.75) * 0.8);
+  }
+  :global([data-theme='light']) .ambient-thumb {
+    filter: blur(var(--blur, 52px)) saturate(1.35);
   }
 
   @media (prefers-color-scheme: light) {
     :global(:root:not([data-theme='dark'])) .ambient {
-      filter: blur(var(--blur, 52px)) saturate(1.35);
       opacity: calc(var(--opacity, 0.75) * 0.8);
+    }
+    :global(:root:not([data-theme='dark'])) .ambient-thumb {
+      filter: blur(var(--blur, 52px)) saturate(1.35);
     }
   }
 
