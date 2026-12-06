@@ -1908,8 +1908,10 @@
             {#if pseudoFullscreen}<button
                 class="mini-close pseudo-close"
                 aria-label={$t('player.exitFullscreen')}
-                onclick={() => (pseudoFullscreen = false)}><X size={18} weight="bold" /></button
-              >{:else if miniPlayer}<button
+                onclick={() => (pseudoFullscreen = false)}
+              >
+                <X size={18} weight="bold" />
+              </button>{:else if miniPlayer}<button
                 class="mini-close"
                 aria-label={$t('player.closeMini')}
                 onclick={() => (miniPlayer = false)}
