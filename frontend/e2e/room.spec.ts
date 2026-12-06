@@ -520,7 +520,6 @@ test('keyboard controls, manual resync, diagnostics download and reconnect stay 
   expect(playerGeometry.container.height).toBeGreaterThan(390);
   expect(playerGeometry.host).toEqual(playerGeometry.container);
   expect(playerGeometry.iframe).toEqual(playerGeometry.container);
-  await expect(page.locator('.player iframe')).toHaveAttribute('allow', /picture-in-picture/);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('k');
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();

@@ -2,6 +2,22 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
+## [0.18.2] - 2026-12-06
+
+### Fixed
+
+- **Videos did not start in background tabs:** When a new video began (after a countdown or when the queue advanced) while the room was open in a background tab, the start could stall because the browser throttles the tab and the YouTube iframe. KoalaParty took that for a blocked autoplay, gave up after three quick attempts and only started the video once the tab was opened again. A hidden tab now retries every 4 seconds until the video plays, the "tap to join" prompt is reserved for visible tabs, and the start watchdog waits instead of reloading the video or showing an error nobody sees. (Tabs that were never shown at all are still held back by Chrome itself.)
+- **Stale connection after switching apps on a phone:** Mobile browsers freeze background tabs and silently drop their WebSocket, which still looks open; nothing synced until the server's 70-second deadline. After a page resume, or after at least 30 seconds in the background on a touch device, the room now reconnects quietly and fetches a fresh snapshot.
+- **Fullscreen on iPhone:** iPhone Safari cannot fullscreen page elements, so the button only showed an error. It now opens a full-viewport player with its own close button and a one-time tip to use the video's own fullscreen button for picture-in-picture. The prefixed WebKit fullscreen API is used where the standard one is missing, and Android phones turn to landscape in fullscreen.
+- **Phones held sideways:** The sticky full-width player was taller than the screen (475 px on a 390 px high display) and covered every control. In landscape it now fits the screen and scrolls with the page.
+- **Safe areas on iPhone:** Without `viewport-fit=cover`, every safe-area inset was zero, so the bottom navigation sat under the home indicator. Content now also stays clear of the notch in landscape.
+- **Touch details:** Text fields no longer make iOS zoom in (16 px on touch screens), buttons no longer stay stuck in their hover pose after a tap or flash grey, heights follow the dynamic viewport (`dvh`) as the browser bars come and go, and the progress bar has a 44 px touch target.
+
+### Changed
+
+- The player no longer rewrites the iframe's `allow` attribute after it loaded; a permissions policy is fixed at load time, so the rewrite never had an effect.
+- Added a mobile and picture-in-picture audit (`docs/audit-mobile-pip-2026-12-06.md`) with the roadmap towards a real picture-in-picture window.
+
 ## [0.18.1] - 2026-12-05
 
 ### Fixed
