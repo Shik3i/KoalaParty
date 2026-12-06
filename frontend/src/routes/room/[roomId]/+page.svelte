@@ -1684,20 +1684,24 @@
                     })}
                   </p>
                   <div class="schedule-actions">
-                    <button class="secondary" onclick={downloadCalendar}
-                      ><CalendarPlus size={16} weight="bold" />{$t('schedule.calendar')}</button
-                    >{#if typeof Notification !== 'undefined'}<button
+                    <button class="secondary" onclick={downloadCalendar}>
+                      <CalendarPlus size={16} weight="bold" />{$t('schedule.calendar')}
+                    </button>{#if typeof Notification !== 'undefined'}<button
                         class="secondary"
                         disabled={reminderSet}
-                        onclick={remindMe}><BellRinging size={16} weight="bold" />{$t('schedule.remind')}</button
-                      >{/if}
+                        onclick={remindMe}
+                      >
+                        <BellRinging size={16} weight="bold" />{$t('schedule.remind')}
+                      </button>{/if}
                   </div>
                   <p class="hint">{room.queue.length ? $t('schedule.autoStart') : $t('schedule.fillQueue')}</p>
                 {:else if room.queue.length && caps['queue.skip']}<button
                     class="start"
                     onclick={() => command('queue.skip')}
-                    disabled={commandPending}><Play size={18} weight="fill" />{$t('room.playFromQueue')}</button
-                  >{:else}
+                    disabled={commandPending}
+                  >
+                    <Play size={18} weight="fill" />{$t('room.playFromQueue')}
+                  </button>{:else}
                   <span class="empty-emoji" aria-hidden="true">🍿</span>
                   <h2>{$t('room.startParty')}</h2>
                   <p>{room.searchEnabled ? $t('room.startHintSearch') : $t('room.startHint')}</p>
@@ -1713,9 +1717,9 @@
                         onError={(message) => showNotice(message, ERROR_MS, 'error')}
                       />
                     </div>{/if}
-                  <button class="ghost invite-hint" onclick={invite}
-                    ><ShareNetwork size={15} weight="bold" />{$t('room.inviteWhilePicking')}</button
-                  >
+                  <button class="ghost invite-hint" onclick={invite}>
+                    <ShareNetwork size={15} weight="bold" />{$t('room.inviteWhilePicking')}
+                  </button>
                 {/if}
               </div>{/if}
             {#if countdownEnd}<div class="countdown" aria-live="assertive">
@@ -1743,8 +1747,9 @@
               {#each reactions as reaction (reaction.id)}<span
                   style={`right:${reaction.x}px`}
                   out:fade={{ duration: 300 }}
-                  >{reaction.emoji}{#if reaction.badge}<small aria-hidden="true">{reaction.badge}</small>{/if}</span
-                >{/each}
+                >
+                  {reaction.emoji}{#if reaction.badge}<small aria-hidden="true">{reaction.badge}</small>{/if}
+                </span>{/each}
             </div>
             {#if combo}{#key combo.id}<div class="combo" aria-hidden="true">
                   <span>{combo.emoji}</span><b>×{combo.count}</b>
@@ -1809,8 +1814,10 @@
             {#if miniPlayer}<button
                 class="mini-close"
                 aria-label={$t('player.closeMini')}
-                onclick={() => (miniPlayer = false)}><X size={14} weight="bold" /></button
-              >{/if}
+                onclick={() => (miniPlayer = false)}
+              >
+                <X size={14} weight="bold" />
+              </button>{/if}
           </div>
         </div>
         <PlayerBar
@@ -1837,9 +1844,9 @@
         <div class="now-row">
           <div class="now-text">
             {#if room.playback.media}<p class="now-title">
-                <small>{$t('room.nowPlaying')}</small><b title={room.playback.media.title}
-                  >{room.playback.media.title}</b
-                >
+                <small>{$t('room.nowPlaying')}</small><b title={room.playback.media.title}>
+                  {room.playback.media.title}
+                </b>
               </p>{/if}
             {#if waitingFor.length}<p class="waiting">
                 {$t('room.waitingFor', {
@@ -1857,29 +1864,33 @@
             {#each REACTION_EMOJIS as emoji, index}<button
                 class="ghost"
                 title={$t('player.reactKey', { emoji, key: (index + 1) % 10 })}
-                onclick={() => react(emoji)}>{emoji}</button
-              >{/each}
+                onclick={() => react(emoji)}
+              >
+                {emoji}
+              </button>{/each}
           </div>
         </div>
       </div>
       <aside class="side-column panel">
         {#if room.scheduledAt && scheduleLeft && room.playback.media}<div class="schedule-banner">
-            <span
-              >🗓️ {$t('schedule.banner', {
+            <span>
+              🗓️ {$t('schedule.banner', {
                 time: new Date(room.scheduledAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
-              })}</span
-            >
-            <button class="ghost small-button" onclick={downloadCalendar} aria-label={$t('schedule.calendar')}
-              ><CalendarPlus size={15} weight="bold" /></button
-            >
+              })}
+            </span>
+            <button class="ghost small-button" onclick={downloadCalendar} aria-label={$t('schedule.calendar')}>
+              <CalendarPlus size={15} weight="bold" />
+            </button>
           </div>{/if}
         {#if namePrompt && !editingName}<div class="name-prompt" transition:fly={{ y: -6, duration: 180 }}>
             <span>{$t('name.prompt', { name: participantNameParts(self?.displayName ?? '').label })}</span>
             <button class="secondary small-button" onclick={startEditingName}>{$t('name.set')}</button><button
               class="ghost icon-button"
               aria-label={$t('name.keep')}
-              onclick={dismissNamePrompt}><X size={14} weight="bold" /></button
+              onclick={dismissNamePrompt}
             >
+              <X size={14} weight="bold" />
+            </button>
           </div>{/if}
         {#if editingName}<form
             class="name-form"
@@ -1893,8 +1904,10 @@
             <button>{$t('common.save')}</button><button
               type="button"
               class="ghost"
-              onclick={() => (editingName = false)}>{$t('common.cancel')}</button
+              onclick={() => (editingName = false)}
             >
+              {$t('common.cancel')}
+            </button>
           </form>{/if}
         <div class="side-add">
           <AddBar
@@ -1917,12 +1930,12 @@
               tabindex={sideTab === tab ? 0 : -1}
               class:active={sideTab === tab}
               onclick={() => selectTab(tab)}
-              >{$t(`tab.${tab}`)}
-              {#if tab === 'queue'}<span>{room.queue.length}</span>{:else if tab === 'people'}<span
-                  >{activeMembers.length}</span
-                >{:else if tab === 'chat' && unread}<span class="unread">{unread > 9 ? '9+' : unread}</span
-                >{/if}</button
-            >{/each}
+            >
+              {$t(`tab.${tab}`)}
+              {#if tab === 'queue'}<span>{room.queue.length}</span>{:else if tab === 'people'}<span>
+                  {activeMembers.length}
+                </span>{:else if tab === 'chat' && unread}<span class="unread">{unread > 9 ? '9+' : unread}</span>{/if}
+            </button>{/each}
         </div>
         <div
           id="room-panel-queue"
@@ -2018,10 +2031,12 @@
               const action = noticeAction;
               dismissNotice();
               action?.run();
-            }}>{noticeAction.label}</button
-          >{/if}<button class="ghost notice-close" aria-label={$t('common.dismiss')} onclick={dismissNotice}
-          ><X size={13} weight="bold" /></button
-        >
+            }}
+          >
+            {noticeAction.label}
+          </button>{/if}<button class="ghost notice-close" aria-label={$t('common.dismiss')} onclick={dismissNotice}>
+          <X size={13} weight="bold" />
+        </button>
       </div>{/if}
     {#if inviteOpen}<InviteDialog
         {room}
@@ -2042,8 +2057,10 @@
         <div class="modal-actions">
           <button class="secondary" onclick={() => resolveConfirm(false)}>{$t('common.cancel')}</button><button
             class={confirmDialog.danger ? 'danger' : ''}
-            onclick={() => resolveConfirm(true)}>{confirmDialog.confirmLabel}</button
+            onclick={() => resolveConfirm(true)}
           >
+            {confirmDialog.confirmLabel}
+          </button>
         </div>
       </Dialog>{/if}
   </main>{/if}

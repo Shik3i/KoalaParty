@@ -148,20 +148,20 @@
             saveProfile();
           }}
         >
-          <label
-            >{$t('account.displayName')}<input bind:value={displayName} minlength="1" maxlength="32" required /></label
-          >
-          <button disabled={!!pending}
-            >{pending === 'profile' ? $t('account.saving') : $t('account.saveProfile')}</button
-          >
+          <label>
+            {$t('account.displayName')}<input bind:value={displayName} minlength="1" maxlength="32" required />
+          </label>
+          <button disabled={!!pending}>
+            {pending === 'profile' ? $t('account.saving') : $t('account.saveProfile')}
+          </button>
         </form>
       </section>
       <section class="panel notice">
         <h2>{$t('account.protect')}</h2>
         <p>{$t('account.protectBody')}</p>
-        <a class="button" href="/register">{$t('auth.createAccount')}</a><a class="button secondary" href="/login"
-          >{$t('auth.login')}</a
-        >
+        <a class="button" href="/register">{$t('auth.createAccount')}</a><a class="button secondary" href="/login">
+          {$t('auth.login')}
+        </a>
       </section>{:else}
       <div class="grid">
         <section class="panel section">
@@ -172,17 +172,12 @@
               saveProfile();
             }}
           >
-            <label
-              >{$t('account.displayName')}<input
-                bind:value={displayName}
-                minlength="1"
-                maxlength="32"
-                required
-              /></label
-            >
-            <button disabled={!!pending}
-              >{pending === 'profile' ? $t('account.saving') : $t('account.saveProfile')}</button
-            >
+            <label>
+              {$t('account.displayName')}<input bind:value={displayName} minlength="1" maxlength="32" required />
+            </label>
+            <button disabled={!!pending}>
+              {pending === 'profile' ? $t('account.saving') : $t('account.saveProfile')}
+            </button>
           </form>
         </section>
         <section class="panel section">
@@ -193,27 +188,27 @@
               changePassword();
             }}
           >
-            <label
-              >{$t('account.currentPassword')}<input
+            <label>
+              {$t('account.currentPassword')}<input
                 type="password"
                 bind:value={currentPassword}
                 autocomplete="current-password"
                 required
-              /></label
-            >
-            <label
-              >{$t('account.newPassword')}<input
+              />
+            </label>
+            <label>
+              {$t('account.newPassword')}<input
                 type="password"
                 bind:value={newPassword}
                 minlength="10"
                 maxlength="128"
                 autocomplete="new-password"
                 required
-              /></label
-            >
-            <button disabled={!!pending}
-              >{pending === 'password' ? $t('account.changing') : $t('account.changePassword')}</button
-            >
+              />
+            </label>
+            <button disabled={!!pending}>
+              {pending === 'password' ? $t('account.changing') : $t('account.changePassword')}
+            </button>
           </form>
         </section>
       </div>
@@ -223,9 +218,9 @@
             <h2>{$t('account.sessions')}</h2>
             <p>{$t('account.sessionsBody')}</p>
           </div>
-          <button class="secondary" disabled={!!pending || sessions.length < 2} onclick={revokeOthers}
-            >{$t('account.logoutOthers')}</button
-          >
+          <button class="secondary" disabled={!!pending || sessions.length < 2} onclick={revokeOthers}>
+            {$t('account.logoutOthers')}
+          </button>
         </div>
         {#if !sessions.length}
           <p class="muted" role="status">
@@ -235,16 +230,16 @@
           <ul class="sessions">
             {#each sessions as session}<li>
                 <div>
-                  <b>{session.current ? $t('account.thisDevice') : $t('account.otherDevice')}</b><small
-                    >{$t('account.sessionDates', {
+                  <b>{session.current ? $t('account.thisDevice') : $t('account.otherDevice')}</b><small>
+                    {$t('account.sessionDates', {
                       created: date(session.createdAt),
                       expires: date(session.expiresAt),
-                    })}</small
-                  >
+                    })}
+                  </small>
                 </div>
-                {#if !session.current}<button class="ghost" disabled={!!pending} onclick={() => revoke(session.id)}
-                    >{$t('settings.revoke')}</button
-                  >{/if}
+                {#if !session.current}<button class="ghost" disabled={!!pending} onclick={() => revoke(session.id)}>
+                    {$t('settings.revoke')}
+                  </button>{/if}
               </li>{/each}
           </ul>
         {/if}
@@ -252,16 +247,16 @@
       <section class="panel section danger-zone">
         <h2>{$t('account.delete')}</h2>
         <p>{$t('account.deleteBody')}</p>
-        <label
-          >{$t('account.confirmPassword')}<input
+        <label>
+          {$t('account.confirmPassword')}<input
             type="password"
             bind:value={deletePassword}
             autocomplete="current-password"
-          /></label
-        >
-        <button class="danger" disabled={!!pending || !deletePassword} onclick={deleteAccount}
-          >{pending === 'delete' ? $t('account.deleting') : $t('account.deleteForever')}</button
-        >
+          />
+        </label>
+        <button class="danger" disabled={!!pending || !deletePassword} onclick={deleteAccount}>
+          {pending === 'delete' ? $t('account.deleting') : $t('account.deleteForever')}
+        </button>
       </section>
     {/if}
     <section class="panel notice">

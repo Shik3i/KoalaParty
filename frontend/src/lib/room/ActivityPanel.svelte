@@ -12,9 +12,9 @@
       <span class="dot"></span>
       <div>
         <p>{formatActivity(event, $t)}</p>
-        <time datetime={event.createdAt}
-          >{new Date(event.createdAt + 'Z').toLocaleTimeString($locale, { hour: '2-digit', minute: '2-digit' })}</time
-        >
+        <time datetime={event.createdAt}>
+          {new Date(event.createdAt + 'Z').toLocaleTimeString($locale, { hour: '2-digit', minute: '2-digit' })}
+        </time>
       </div>
     </article>{/each}
 </div>

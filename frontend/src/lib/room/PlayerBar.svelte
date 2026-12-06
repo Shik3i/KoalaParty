@@ -96,8 +96,9 @@
     aria-label={playing ? $t('player.pause') : $t('player.play')}
     onclick={onTogglePlay}
     disabled={commandPending || !caps['playback.play_pause'] || !room.playback.media}
-    >{#if playing}<Pause size={18} weight="fill" />{:else}<Play size={18} weight="fill" />{/if}</button
   >
+    {#if playing}<Pause size={18} weight="fill" />{:else}<Play size={18} weight="fill" />{/if}
+  </button>
   <div class="volume-control" class:muted={$muted || $volume === 0}>
     <button
       type="button"
@@ -170,40 +171,44 @@
       value={rate}
       disabled={commandPending || !caps['playback.play_pause']}
       onchange={(event) => onRate(Number(event.currentTarget.value))}
-      >{#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as option}<option value={option}>{option}×</option
-        >{/each}</select
-    >{/if}
+    >
+      {#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as option}<option value={option}>{option}×</option>{/each}
+    </select>{/if}
   {#if room.playback.media}{#if caps['queue.skip']}<button
         class="secondary bar-button"
         aria-label={$t('player.skipNext')}
         title={$t('player.skipNext')}
         onclick={onSkip}
         disabled={commandPending}
-        ><SkipForward size={17} weight="fill" /><span class="bar-label">{$t('player.skip')}</span></button
-      >{:else if caps['queue.vote']}<button
+      >
+        <SkipForward size={17} weight="fill" /><span class="bar-label">{$t('player.skip')}</span>
+      </button>{:else if caps['queue.vote']}<button
         class="secondary bar-button"
         class:active={room.playback.skipVoted}
         aria-pressed={room.playback.skipVoted}
         title={$t('player.voteSkipHint')}
         onclick={onVoteSkip}
-        ><SkipForward size={17} weight="fill" /><span
-          >{$t('player.voteSkip', { votes: room.playback.skipVotes, needed: room.playback.skipNeeded })}</span
-        ></button
-      >{/if}{/if}
+      >
+        <SkipForward size={17} weight="fill" /><span>
+          {$t('player.voteSkip', { votes: room.playback.skipVotes, needed: room.playback.skipNeeded })}
+        </span>
+      </button>{/if}{/if}
   <button
     class="secondary bar-button"
     aria-label={fullscreen ? $t('player.exitFullscreen') : $t('player.fullscreen')}
     title={$t('player.fullscreenHint')}
     onclick={onFullscreen}
-    >{#if fullscreen}<CornersIn size={17} weight="bold" />{:else}<CornersOut size={17} weight="bold" />{/if}</button
-  ><button
+  >
+    {#if fullscreen}<CornersIn size={17} weight="bold" />{:else}<CornersOut size={17} weight="bold" />{/if}
+  </button><button
     class="secondary bar-button theater-toggle"
     aria-pressed={theater}
     aria-label={theater ? $t('player.exitTheater') : $t('player.theater')}
     title={theater ? $t('player.exitTheater') : $t('player.theater')}
     onclick={onTheater}
-    >{#if theater}<ArrowsIn size={17} weight="bold" />{:else}<ArrowsOut size={17} weight="bold" />{/if}</button
   >
+    {#if theater}<ArrowsIn size={17} weight="bold" />{:else}<ArrowsOut size={17} weight="bold" />{/if}
+  </button>
   <div class="ambilight-anchor">
     <button
       class="secondary bar-button"
@@ -211,8 +216,10 @@
       aria-pressed={ambilightOpen}
       aria-label={$t('ambilight.title')}
       title={$t('ambilight.title')}
-      onclick={() => (ambilightOpen = !ambilightOpen)}><Sparkle size={17} weight="bold" /></button
+      onclick={() => (ambilightOpen = !ambilightOpen)}
     >
+      <Sparkle size={17} weight="bold" />
+    </button>
     {#if ambilightOpen}
       <AmbilightPopover onClose={() => (ambilightOpen = false)} />
     {/if}
@@ -237,8 +244,10 @@
     aria-pressed={miniPlayer}
     aria-label={miniPlayer ? $t('player.dock') : $t('player.mini')}
     title={miniPlayer ? $t('player.dock') : $t('player.mini')}
-    onclick={onMiniPlayer}><PictureInPicture size={17} weight="bold" /></button
+    onclick={onMiniPlayer}
   >
+    <PictureInPicture size={17} weight="bold" />
+  </button>
 </div>
 
 <style>

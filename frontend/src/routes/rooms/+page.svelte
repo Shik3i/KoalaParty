@@ -74,9 +74,9 @@
       <span>🔐</span>
       <h2>{$t('rooms.accountRequired')}</h2>
       <p>{$t('rooms.accountRequiredBody')}</p>
-      <a class="button" href="/register">{$t('auth.createAccount')}</a><a class="button secondary" href="/login"
-        >{$t('auth.login')}</a
-      >
+      <a class="button" href="/register">{$t('auth.createAccount')}</a><a class="button secondary" href="/login">
+        {$t('auth.login')}
+      </a>
     </div>{:else if error && !rooms.length}<div class="panel empty" role="alert">
       <span>🌧️</span>
       <h2>{$t('rooms.loadFailed')}</h2>
@@ -95,9 +95,9 @@
           <div class="room-icon" aria-hidden="true">{room.status === 'playing' ? '▶' : '🌿'}</div>
           <div class="room-copy">
             <div class="badges">
-              <span>{$t(`role.${room.role}` as MessageKey)}</span><span
-                >{$t(`visibility.${room.visibility}` as MessageKey)}</span
-              >
+              <span>{$t(`role.${room.role}` as MessageKey)}</span><span>
+                {$t(`visibility.${room.visibility}` as MessageKey)}
+              </span>
             </div>
             <h2><a href={`/room/${room.id}`}>{room.label}</a></h2>
             <p>{room.title || $t('rooms.waiting')}</p>

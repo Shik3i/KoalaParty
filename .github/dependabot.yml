@@ -20,6 +20,10 @@ updates:
       # TypeScript 7 bump fails `npm ci`. Remove once svelte-check allows 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Playwright 1.65.x bundles Firefox r1572, which SIGSEGVs ("Page crashed")
+      # on e2e/room.spec.ts. Fixed with Firefox r1575 in Playwright 1.66.
+      - dependency-name: "@playwright/test"
+        versions: ["1.65.0", "1.65.1", "1.65.2"]
 
   - package-ecosystem: docker
     directory: /

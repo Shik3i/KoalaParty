@@ -129,9 +129,9 @@
       </details>{/if}
   </div>
   <div class="modal-actions">
-    <button class="secondary" onclick={download}
-      ><DownloadSimple size={16} weight="bold" />{$t('recap.download')}</button
-    >
+    <button class="secondary" onclick={download}>
+      <DownloadSimple size={16} weight="bold" />{$t('recap.download')}
+    </button>
     <button onclick={share}><ShareNetwork size={16} weight="bold" />{$t('recap.share')}</button>
   </div>
 </Dialog>

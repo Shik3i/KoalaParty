@@ -103,29 +103,35 @@
             onclick={() => {
               draft = room.label;
               renaming = true;
-            }}><PencilSimple size={16} weight="bold" /></button
-          >{/if}{/if}
+            }}
+          >
+            <PencilSimple size={16} weight="bold" />
+          </button>{/if}{/if}
     </div>
     <div class="room-meta">
-      <span class:offline={!connected} class="connection" role="status"
-        >{connected ? $t('room.live') : $t('room.reconnecting')}</span
-      ><span class="sync-pill" title={$t('room.syncHint')}>{syncLabel}</span><span class="visibility"
-        >{visibilityLabel}</span
-      >
+      <span class:offline={!connected} class="connection" role="status">
+        {connected ? $t('room.live') : $t('room.reconnecting')}
+      </span><span class="sync-pill" title={$t('room.syncHint')}>{syncLabel}</span><span class="visibility">
+        {visibilityLabel}
+      </span>
       <button
         class="ghost avatars"
         aria-label={$t('room.watchingShow', { count: activeMembers.length })}
         onclick={onShowPeople}
-        >{#each activeMembers.slice(0, 5) as member (member.identityId)}<span
-            class="avatar-chip"
-            title={member.displayName}>{participantNameParts(member.displayName).badge}</span
-          >{/each}<span class="avatar-count">{$t('room.watching', { count: activeMembers.length })}</span></button
       >
+        {#each activeMembers.slice(0, 5) as member (member.identityId)}<span
+            class="avatar-chip"
+            title={member.displayName}
+          >
+            {participantNameParts(member.displayName).badge}
+          </span>{/each}<span class="avatar-count">{$t('room.watching', { count: activeMembers.length })}</span>
+      </button>
     </div>
   </div>
   <div class="room-actions">
-    <button class="invite-button" onclick={onInvite}><ShareNetwork size={17} weight="bold" />{$t('room.invite')}</button
-    >
+    <button class="invite-button" onclick={onInvite}>
+      <ShareNetwork size={17} weight="bold" />{$t('room.invite')}
+    </button>
     <button
       class="secondary icon-button"
       aria-label={$t('room.settings')}
@@ -133,28 +139,30 @@
       aria-controls="room-settings"
       aria-expanded={settingsOpen}
       class:active={settingsOpen}
-      onclick={onToggleSettings}><Gear size={18} weight="bold" /></button
+      onclick={onToggleSettings}
     >
+      <Gear size={18} weight="bold" />
+    </button>
     <details class="more" bind:this={moreMenu} use:anchoredMenu>
-      <summary class="secondary icon-button" aria-label={$t('room.more')} title={$t('room.more')}
-        ><DotsThree size={20} weight="bold" /></summary
-      >
+      <summary class="secondary icon-button" aria-label={$t('room.more')} title={$t('room.more')}>
+        <DotsThree size={20} weight="bold" />
+      </summary>
       <div class="menu wide">
-        <button class="ghost" onclick={() => fromMenu(onRecap)}
-          ><Sparkle size={16} weight="bold" />{$t('recap.open')}</button
-        >
-        <button class="ghost" onclick={() => fromMenu(onSyncNow)}
-          ><ArrowsClockwise size={16} weight="bold" />{$t('room.syncNow')}</button
-        >
-        <button class="ghost" onclick={() => fromMenu(onCopyDiagnostics)}
-          ><ClipboardText size={16} weight="bold" />{$t('room.copyDiagnostics')}</button
-        >
-        <button class="ghost" onclick={() => fromMenu(onDownloadDiagnostics)}
-          ><DownloadSimple size={16} weight="bold" />{$t('room.downloadDiagnostics')}</button
-        >
-        <button class="ghost" onclick={() => fromMenu(onShortcuts)}
-          ><Keyboard size={16} weight="bold" />{$t('room.shortcuts')}</button
-        >
+        <button class="ghost" onclick={() => fromMenu(onRecap)}>
+          <Sparkle size={16} weight="bold" />{$t('recap.open')}
+        </button>
+        <button class="ghost" onclick={() => fromMenu(onSyncNow)}>
+          <ArrowsClockwise size={16} weight="bold" />{$t('room.syncNow')}
+        </button>
+        <button class="ghost" onclick={() => fromMenu(onCopyDiagnostics)}>
+          <ClipboardText size={16} weight="bold" />{$t('room.copyDiagnostics')}
+        </button>
+        <button class="ghost" onclick={() => fromMenu(onDownloadDiagnostics)}>
+          <DownloadSimple size={16} weight="bold" />{$t('room.downloadDiagnostics')}
+        </button>
+        <button class="ghost" onclick={() => fromMenu(onShortcuts)}>
+          <Keyboard size={16} weight="bold" />{$t('room.shortcuts')}
+        </button>
         <a class="menu-link" href="/privacy"><ShieldCheck size={16} weight="bold" />{$t('room.privacyDetails')}</a>
         <p class="menu-note">{syncNote}</p>
       </div>

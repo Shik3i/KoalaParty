@@ -107,17 +107,17 @@
 <header class="site-header" class:compact={compactHeader}>
   <a class="brand" href="/"><img src="/icons/koalaparty-192.png" alt="" /> KoalaParty</a>
   <nav aria-label={$t('layout.mainNav')}>
-    <a href="/discover" aria-current={current('/discover') ? 'page' : undefined}
-      ><Compass size={17} weight="bold" />{$t('nav.discover')}</a
-    ><a href="/rooms" aria-current={current('/rooms') ? 'page' : undefined}
-      ><FilmSlate size={17} weight="bold" />{$t('nav.rooms')}</a
-    ><a href="/friends" aria-current={current('/friends') ? 'page' : undefined}
-      ><UsersThree size={17} weight="bold" />{$t('nav.friends')}</a
-    >{#if principal?.isAdmin}<a href="/admin" aria-current={current('/admin') ? 'page' : undefined}
-        ><ShieldStar size={17} weight="bold" />Admin</a
-      >{/if}<a href="/account" aria-current={current('/account') ? 'page' : undefined}
-      ><UserCircle size={17} weight="bold" />{$t('nav.account')}</a
-    >
+    <a href="/discover" aria-current={current('/discover') ? 'page' : undefined}>
+      <Compass size={17} weight="bold" />{$t('nav.discover')}
+    </a><a href="/rooms" aria-current={current('/rooms') ? 'page' : undefined}>
+      <FilmSlate size={17} weight="bold" />{$t('nav.rooms')}
+    </a><a href="/friends" aria-current={current('/friends') ? 'page' : undefined}>
+      <UsersThree size={17} weight="bold" />{$t('nav.friends')}
+    </a>{#if principal?.isAdmin}<a href="/admin" aria-current={current('/admin') ? 'page' : undefined}>
+        <ShieldStar size={17} weight="bold" />Admin
+      </a>{/if}<a href="/account" aria-current={current('/account') ? 'page' : undefined}>
+      <UserCircle size={17} weight="bold" />{$t('nav.account')}
+    </a>
   </nav>
   <div class="appearance">
     <label class="design language" title={$t('common.language')}>
@@ -149,11 +149,12 @@
           aria-label={option.label}
           title={option.label}
           onclick={() => setTheme(option.value)}
-          >{#if option.value === 'system'}<Monitor size={16} weight="bold" />{:else if option.value === 'light'}<Sun
+        >
+          {#if option.value === 'system'}<Monitor size={16} weight="bold" />{:else if option.value === 'light'}<Sun
               size={16}
               weight="bold"
-            />{:else}<Moon size={16} weight="bold" />{/if}</button
-        >{/each}
+            />{:else}<Moon size={16} weight="bold" />{/if}
+        </button>{/each}
     </div>
   </div>
 </header>
@@ -166,26 +167,28 @@
         <h1>{$t('layout.errorTitle')}</h1>
         <p>{$t('layout.errorBody')}</p>
         <div class="boundary-actions">
-          <button onclick={reset}>{$t('player.tryAgain')}</button><a class="button secondary" href="/"
-            >{$t('common.backHome')}</a
-          >
+          <button onclick={reset}>{$t('player.tryAgain')}</button><a class="button secondary" href="/">
+            {$t('common.backHome')}
+          </a>
         </div>
       </main>
     {/snippet}
   </svelte:boundary>
 </div>
 <footer>
-  <span>{$t('layout.footer')}</span><span
-    ><a href="/privacy">{$t('layout.privacy')}</a> · <a href="https://koalastuff.net/legal">{$t('layout.imprint')}</a> ·
+  <span>{$t('layout.footer')}</span><span>
+    <a href="/privacy">{$t('layout.privacy')}</a> · <a href="https://koalastuff.net/legal">{$t('layout.imprint')}</a> ·
     <a href="https://github.com/Shik3i/KoalaParty" target="_blank" rel="noopener noreferrer">GitHub</a> ·
     <a href="https://sync.koalastuff.net/" target="_blank" rel="noopener noreferrer">KoalaSync</a>{#if version}
       ·
       {#if /^\d+\.\d+\.\d+$/.test(version)}<a
           href="https://github.com/Shik3i/KoalaParty/releases/tag/v{version}"
           target="_blank"
-          rel="noopener noreferrer">v{version}</a
-        >{:else}<span class="version">{version}</span>{/if}{/if}</span
-  >
+          rel="noopener noreferrer"
+        >
+          v{version}
+        </a>{:else}<span class="version">{version}</span>{/if}{/if}
+  </span>
 </footer>
 
 <style>

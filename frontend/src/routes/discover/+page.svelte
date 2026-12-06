@@ -54,15 +54,17 @@
           <div class="thumbnail-placeholder" aria-hidden="true"><span>▶</span><small>YouTube</small></div>
           <div>
             <div class="row">
-              <b>{room.label}</b><span class="pill"
-                >{room.status === 'playing' ? $t('discover.playing') : $t('discover.paused')}</span
-              >
+              <b>{room.label}</b><span class="pill">
+                {room.status === 'playing' ? $t('discover.playing') : $t('discover.paused')}
+              </span>
             </div>
             <p>{room.title || $t('rooms.waiting')}</p>
             <small>{$t('discover.participants', { count: room.participants })}</small><a
               class="button"
-              href={`/room/${room.id}`}>{$t('discover.join')}</a
+              href={`/room/${room.id}`}
             >
+              {$t('discover.join')}
+            </a>
           </div>
         </article>{/each}
     </div>{/if}
