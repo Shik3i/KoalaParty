@@ -22,7 +22,7 @@
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "1.64.0",
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
