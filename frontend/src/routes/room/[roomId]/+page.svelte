@@ -79,9 +79,18 @@
   let noticeAction: { label: string; run: () => void } | null = null;
   let connected = false;
   let everConnected = false;
+  // A deliberate reconnect after the tab slept; it is not worth a toast.
+  let quietReconnect = false;
+  let hiddenSince = 0;
   let theater = false;
   let miniPlayer = false;
-  let fullscreen = false;
+  // Native element fullscreen, or a fixed full-viewport player where the browser
+  // has none (iPhone Safari only fullscreens <video>, never a page element).
+  let nativeFullscreen = false;
+  let pseudoFullscreen = false;
+  $: fullscreen = nativeFullscreen || pseudoFullscreen;
+  $: if (typeof document !== 'undefined')
+    document.documentElement.classList.toggle('kp-pseudo-fullscreen', pseudoFullscreen);
   // Media id whose skip overlay the viewer waved away; reset when the video changes.
   let skipOverlayDismissed = '';
   let diagnostics = { drift: 0, state: 'loading', correctedAt: null as number | null };
@@ -407,8 +416,8 @@
     if (room) announceChanges(room, next);
     // Nothing left to watch: leave the room's fullscreen player instead of
     // keeping an empty black screen.
-    if (!next.playback.media && document.fullscreenElement && document.fullscreenElement === playerWrap)
-      void document.exitFullscreen().catch(() => {});
+    if (!next.playback.media && (pseudoFullscreen || (playerWrap && fullscreenElement() === playerWrap)))
+      void exitFullscreen();
     else seenEvents = Object.fromEntries(next.events.map((event) => [event.id, true as const]));
     if (heat.mediaId && heat.mediaId !== mediaId) heat = { mediaId: '', buckets: {} };
     room = next;
@@ -701,12 +710,54 @@
       /* localStorage unavailable */
     }
   }
-  async function toggleFullscreen() {
+  type FullscreenDocument = Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitFullscreenEnabled?: boolean;
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  type FullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  type LockableOrientation = ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+  function fullscreenElement(): Element | null {
+    const doc = document as FullscreenDocument;
+    return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+  }
+  async function exitFullscreen() {
+    pseudoFullscreen = false;
+    const doc = document as FullscreenDocument;
+    if (!fullscreenElement()) return;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await playerWrap?.requestFullscreen();
+      if (doc.exitFullscreen) await doc.exitFullscreen();
+      else await doc.webkitExitFullscreen?.();
     } catch {
-      showNotice($t('notice.fullscreenUnavailable'), 2500, 'error');
+      /* already left */
+    }
+  }
+  async function toggleFullscreen() {
+    if (pseudoFullscreen || fullscreenElement()) return exitFullscreen();
+    const doc = document as FullscreenDocument;
+    const wrap = playerWrap as FullscreenElement | undefined;
+    if (!wrap) return;
+    try {
+      if (wrap.requestFullscreen && doc.fullscreenEnabled !== false) await wrap.requestFullscreen();
+      else if (wrap.webkitRequestFullscreen && doc.webkitFullscreenEnabled !== false) {
+        // The prefixed API may return nothing and fail silently; check the result.
+        await wrap.webkitRequestFullscreen();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (!fullscreenElement()) throw new Error('prefixed fullscreen refused');
+      } else throw new Error('element fullscreen unsupported');
+      // Phones watch sideways; Android allows the lock only while fullscreen.
+      if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+        void (screen.orientation as LockableOrientation | undefined)?.lock?.('landscape')?.catch(() => {});
+    } catch {
+      pseudoFullscreen = true;
+      try {
+        if (!localStorage.getItem('koalaparty.pipHint')) {
+          localStorage.setItem('koalaparty.pipHint', '1');
+          showNotice($t('notice.pseudoFullscreenHint'), 6000, 'info');
+        }
+      } catch {
+        /* localStorage unavailable */
+      }
     }
   }
   function isTyping(target: EventTarget | null) {
@@ -841,8 +892,29 @@
       recordDiagnostic({ at: new Date().toISOString(), source: 'room', event: 'offline', details: {} });
       showNotice($t('notice.offline'), 0, 'error');
     };
+    // Mobile browsers suspend background tabs and silently kill their socket,
+    // which then still reports OPEN; nothing would sync until the server's
+    // 70 s deadline. After a long enough sleep, reconnect and resnapshot.
+    const refreshConnection = (reason: string) => {
+      if (disposed || suspended || !navigator.onLine || !socket) return;
+      recordDiagnostic({ at: new Date().toISOString(), source: 'websocket', event: 'refresh', details: { reason } });
+      cancelJoinWait();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      const activeSocket = socket;
+      socket = null;
+      connected = false;
+      activeSocket.close();
+      quietReconnect = true;
+      void joinWithRetry();
+    };
+    const onResume = () => refreshConnection('resume');
     const onVisibility = () => {
       visible = document.visibilityState === 'visible';
+      const sleptFor = hiddenSince ? Date.now() - hiddenSince : 0;
+      hiddenSince = visible ? 0 : Date.now();
+      if (visible && sleptFor >= 30_000 && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+        refreshConnection('mobile_wake');
       if (visible) {
         hiddenUnread = 0;
         syncClock();
@@ -860,6 +932,7 @@
       if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || !room) return;
       if (event.key === 'Escape') {
         if (shortcutsOpen) shortcutsOpen = false;
+        else if (pseudoFullscreen) pseudoFullscreen = false;
         else if (miniPlayer) miniPlayer = false;
         return;
       }
@@ -933,7 +1006,16 @@
       const text = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain') || '';
       if (!handleExternalText(text)) showNotice($t('notice.dropNotYouTube'), 3000, 'error');
     };
-    const onFullscreenChange = () => (fullscreen = document.fullscreenElement === playerWrap);
+    const onFullscreenChange = () => {
+      nativeFullscreen = !!playerWrap && fullscreenElement() === playerWrap;
+      if (!nativeFullscreen) {
+        try {
+          screen.orientation?.unlock?.();
+        } catch {
+          /* nothing was locked */
+        }
+      }
+    };
     const onPageHide = () => {
       suspended = true;
       cancelJoinWait();
@@ -990,8 +1072,10 @@
     document.addEventListener('dragover', onDragOver);
     document.addEventListener('drop', onDrop);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('resume', onResume);
     try {
       theater = localStorage.getItem('koalaparty.theater') === '1';
     } catch {
@@ -1029,8 +1113,11 @@
       document.removeEventListener('dragover', onDragOver);
       document.removeEventListener('drop', onDrop);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      document.documentElement.classList.remove('kp-pseudo-fullscreen');
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('resume', onResume);
       if ('mediaSession' in navigator) {
         for (const action of mediaActions) navigator.mediaSession.setActionHandler(action, null);
         navigator.mediaSession.metadata = null;
@@ -1048,7 +1135,8 @@
       reconnectTimer = null;
       connected = true;
       recordDiagnostic({ at: new Date().toISOString(), source: 'websocket', event: 'open', details: {} });
-      if (everConnected) showNotice($t('notice.reconnected'), 1800, 'success');
+      if (everConnected && !quietReconnect) showNotice($t('notice.reconnected'), 1800, 'success');
+      quietReconnect = false;
       everConnected = true;
       sentPresence = '';
       flushPresence();
@@ -1634,7 +1722,13 @@
               playing={room.playback.status === 'playing' && !countdownEnd}
             />
           {/if}
-          <div class="player-wrap" class:mini-player={miniPlayer} class:fullscreen bind:this={playerWrap}>
+          <div
+            class="player-wrap"
+            class:mini-player={miniPlayer && !pseudoFullscreen}
+            class:fullscreen
+            class:pseudo-fullscreen={pseudoFullscreen}
+            bind:this={playerWrap}
+          >
             <YouTubePlayer
               enabled={true}
               videoId={finishedMediaId && finishedMediaId === room.playback.media?.id
@@ -1811,7 +1905,11 @@
             {#if dropActive}<div class="drop-zone" transition:fade={{ duration: 120 }}>
                 <span>{$t('room.dropHere')}</span>
               </div>{/if}
-            {#if miniPlayer}<button
+            {#if pseudoFullscreen}<button
+                class="mini-close pseudo-close"
+                aria-label={$t('player.exitFullscreen')}
+                onclick={() => (pseudoFullscreen = false)}><X size={18} weight="bold" /></button
+              >{:else if miniPlayer}<button
                 class="mini-close"
                 aria-label={$t('player.closeMini')}
                 onclick={() => (miniPlayer = false)}
@@ -2131,7 +2229,40 @@
   .player-wrap.fullscreen :global(.player) {
     width: 100%;
     max-height: 100vh;
+    max-height: 100dvh;
     border-radius: 0;
+  }
+  .player-wrap.pseudo-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .player-wrap.pseudo-fullscreen :global(.player) {
+    width: min(100%, calc(100dvh * 16 / 9));
+  }
+  /* The stage is its own stacking context; lift it over the site header and the
+     mobile bottom navigation, and keep the page behind from scrolling. */
+  :global(html.kp-pseudo-fullscreen) {
+    overflow: hidden;
+  }
+  :global(html.kp-pseudo-fullscreen) .stage {
+    z-index: 1000;
+  }
+  :global(html.kp-pseudo-fullscreen .site-header) {
+    display: none;
+  }
+  :global(html.kp-pseudo-fullscreen) .status {
+    z-index: 1001;
+  }
+  /* No Escape key on a phone and the player bar is covered: an explicit exit. */
+  .pseudo-close {
+    top: calc(env(safe-area-inset-top) + 0.6rem);
+    right: calc(env(safe-area-inset-right) + 0.6rem);
+    padding: 0.55rem;
   }
   .player-wrap.mini-player {
     position: fixed;
@@ -2567,6 +2698,7 @@
     position: sticky;
     top: calc(var(--site-header-height, 64px) + 0.75rem);
     height: calc(100vh - var(--site-header-height, 64px) - 1.75rem);
+    height: calc(100dvh - var(--site-header-height, 64px) - 1.75rem);
     min-height: 460px;
     display: flex;
     flex-direction: column;
@@ -2575,6 +2707,7 @@
   .room-grid.theater .side-column {
     position: static;
     height: 70vh;
+    height: 70dvh;
   }
   .schedule-banner,
   .name-prompt,
@@ -2741,6 +2874,7 @@
     }
     .chat-panel {
       height: 62vh;
+      height: 62dvh;
     }
     .reaction-bar {
       display: none;
@@ -2748,6 +2882,18 @@
     .empty-stage p:not(.big-countdown),
     .invite-hint {
       display: none;
+    }
+  }
+  /* Phone held sideways: a full-width 16:9 player would be taller than the
+     screen and, sticky, would cover every control. Fit it and let it scroll. */
+  @media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+    .stage {
+      position: relative;
+      top: auto;
+    }
+    .player-wrap:not(.mini-player):not(.fullscreen) {
+      width: min(100%, calc((100dvh - var(--site-header-height, 58px)) * 16 / 9));
+      margin-inline: auto;
     }
   }
   @media (max-width: 700px) {

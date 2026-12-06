@@ -349,6 +349,13 @@
     margin: 0;
     padding: 0;
   }
+  @media (pointer: coarse) {
+    /* A 44px finger target around the 6px track. */
+    .scrubber-input {
+      inset: -19px 0;
+      height: calc(100% + 38px);
+    }
+  }
   .scrubber-area:hover .scrubber-track {
     height: 8px;
   }

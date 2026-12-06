@@ -413,7 +413,7 @@ export const de: Record<MessageKey, string> = {
   'notice.created': 'Raum erstellt – füge einen YouTube-Link ein und lade dann Freunde ein.',
   'notice.createdCopied': 'Raum erstellt – Einladungslink kopiert. Füge einen YouTube-Link ein und los geht’s!',
   'notice.sharedNotYouTube': 'Der geteilte Link ist kein YouTube-Video.',
-  'notice.fullscreenUnavailable': 'Vollbild ist hier nicht verfügbar.',
+  'notice.pseudoFullscreenHint': 'Tipp: Für Bild-im-Bild den Vollbild-Button im Video nutzen.',
   'notice.dropNotYouTube': 'Zieh einen YouTube-Link hierher, um ihn hinzuzufügen.',
   'notice.offline': 'Du bist offline. Änderungen gehen weiter, sobald die Verbindung zurück ist.',
   'notice.reconnected': 'Wieder verbunden',

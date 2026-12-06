@@ -135,6 +135,8 @@
   let prevWall = 0; // wall clock at prevTime
   let previousTimelineState: number | null = null;
   let timelineRecoveryUntil = 0;
+  const BACKGROUND_RETRY_MS = 4_000;
+  let backgroundRetryAt = 0; // next allowed playVideo retry while the tab is hidden
 
   $effect(() => {
     if (!player || !ready) return;
@@ -221,6 +223,9 @@
     retryTimer = null;
   }
 
+  function isVisible(): boolean {
+    return typeof document === 'undefined' || document.visibilityState === 'visible';
+  }
   function currentTime(): number {
     return player?.getCurrentTime?.() ?? 0;
   }
@@ -324,6 +329,12 @@
         return;
       const state = player.getPlayerState?.();
       if (state === PLAYING || state === PAUSED || autoplayBlocked) return;
+      // Background starts are slow, not broken: re-arm instead of reloading the
+      // video or showing an error nobody sees. The monitor retries meanwhile.
+      if (!isVisible()) {
+        scheduleStartWatchdog(reason);
+        return;
+      }
       emitDiagnostic('stalled', { reason, state: state ?? null });
       if (retryCount < 1) {
         retryCurrentVideo('start_watchdog');
@@ -361,10 +372,16 @@
         autoplayTimer = setTimeout(() => check(attempt + 1), 600);
         return;
       }
-      if (!currentMediaEnded()) {
-        autoplayBlocked = true;
-        emitDiagnostic('autoplay_requires_gesture', { state: state ?? null });
+      if (currentMediaEnded()) return;
+      // A hidden tab is not an autoplay refusal: YouTube's own timers are
+      // throttled there and the start simply takes longer. The monitor keeps
+      // retrying in the background; the gesture prompt is only for visible tabs.
+      if (!isVisible()) {
+        emitDiagnostic('autoplay_deferred_hidden', { state: state ?? null });
+        return;
       }
+      autoplayBlocked = true;
+      emitDiagnostic('autoplay_requires_gesture', { state: state ?? null });
     };
     autoplayTimer = setTimeout(() => check(0), 450);
   }
@@ -507,11 +524,8 @@
             readyTimer = null;
             loading = false;
             failed = false;
-            try {
-              player.getIframe?.()?.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
-            } catch {
-              /* iframe permissions are best-effort across browser versions */
-            }
+            // No `allow` rewrite here: a permissions policy is fixed when the iframe
+            // loads, and the IFrame API already grants autoplay and picture-in-picture.
             suppressCaptions(true);
             ready = true;
             try {
@@ -748,6 +762,21 @@
         prevTime = t;
         prevWall = now;
       }
+      return;
+    }
+    // In a hidden tab a start can stall in UNSTARTED/CUED/PAUSED (throttled
+    // iframe, deferred autoplay) and no state change ever arrives to recover
+    // it. Retry slowly until the room's video actually plays, instead of
+    // waiting for the viewer to open the tab again.
+    if (
+      !isVisible() &&
+      now >= backgroundRetryAt &&
+      now >= localControlUntil &&
+      shouldRecoverPlayback(status, true, state, false)
+    ) {
+      backgroundRetryAt = now + BACKGROUND_RETRY_MS;
+      emitDiagnostic('background_retry', { state: state ?? null });
+      requestPlay();
       return;
     }
     // A load beyond the end can stay BUFFERING at zero indefinitely. The

@@ -423,7 +423,7 @@ export const en = {
   'notice.created': 'Room created — paste a YouTube link to start, then invite friends.',
   'notice.createdCopied': 'Room created — invite link copied. Paste a YouTube link to start!',
   'notice.sharedNotYouTube': 'The shared link is not a YouTube video.',
-  'notice.fullscreenUnavailable': 'Fullscreen is not available here.',
+  'notice.pseudoFullscreenHint': 'Tip: for picture-in-picture, use the fullscreen button inside the video.',
   'notice.dropNotYouTube': 'Drop a YouTube link to add it to the queue.',
   'notice.offline': 'You are offline. Changes will resume after reconnecting.',
   'notice.reconnected': 'Reconnected',

@@ -20,6 +20,10 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
+  /* viewport-fit=cover lets the page reach under a landscape notch; keep the
+     content itself inside the safe area. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   background:
     radial-gradient(circle at 88% -8%, var(--accent-muted), transparent 34rem),
     radial-gradient(circle at -10% 38%, color-mix(in srgb, var(--accent-muted) 55%, transparent), transparent 30rem),
@@ -69,6 +73,17 @@ button,
     color 0.2s ease,
     transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
     box-shadow 0.2s ease;
+}
+button,
+.button,
+a,
+input,
+select,
+textarea,
+summary {
+  /* No grey tap flash and no double-tap-zoom delay on touch screens. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 button:hover,
 .button:hover {
@@ -189,6 +204,24 @@ h2 {
 }
 .success {
   color: var(--success);
+}
+/* Touch screens --------------------------------------------------------- */
+@media (pointer: coarse) {
+  /* iOS zooms into any focused field below 16px and stays zoomed afterwards.
+     Component styles set smaller sizes with higher specificity, hence !important. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}
+@media (hover: none) {
+  /* A tap leaves :hover applied until the next tap elsewhere; lifted or scaled
+     buttons would then stay stuck in their hover pose. */
+  button:hover,
+  .button:hover {
+    transform: none !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
