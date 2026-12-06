@@ -72,9 +72,9 @@
             </button>
           </li>{/each}
       </ul>{/if}
-    <button class:secondary={rooms.length > 0} class="new-room" onclick={createRoom} disabled={creating}
-      ><Plus size={18} weight="bold" />{creating ? $t('home.creating') : $t('share.newRoom')}</button
-    >
+    <button class:secondary={rooms.length > 0} class="new-room" onclick={createRoom} disabled={creating}>
+      <Plus size={18} weight="bold" />{creating ? $t('home.creating') : $t('share.newRoom')}
+    </button>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   {/if}
 </main>

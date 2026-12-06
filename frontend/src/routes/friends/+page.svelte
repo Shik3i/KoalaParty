@@ -60,15 +60,9 @@
       send();
     }}
   >
-    <label
-      >{$t('auth.username')}<input
-        bind:value={username}
-        minlength="3"
-        maxlength="24"
-        pattern="[A-Za-z0-9_]+"
-        required
-      /></label
-    ><button disabled={!!pending}>{pending === 'send' ? $t('friends.sending') : $t('friends.send')}</button>
+    <label>
+      {$t('auth.username')}<input bind:value={username} minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required />
+    </label><button disabled={!!pending}>{pending === 'send' ? $t('friends.sending') : $t('friends.send')}</button>
   </form>
   {#if error && list.length}<p class="error" role="alert">{error}</p>{/if}
   {#if error && !list.length}<section class="panel empty error-state" role="alert">
@@ -80,23 +74,33 @@
           {$t('friends.empty')}
         </p>{/if}{#each list as friend}<article>
           <div>
-            <b>{friend.username}</b><small
-              >{$t(`friends.status.${friend.status}` as MessageKey)} · {$t(
+            <b>{friend.username}</b><small>
+              {$t(`friends.status.${friend.status}` as MessageKey)} · {$t(
                 `friends.direction.${friend.direction}` as MessageKey,
-              )}</small
-            >
+              )}
+            </small>
           </div>
           <div class="row">
             {#if friend.status === 'pending' && friend.direction === 'incoming'}<button
                 disabled={!!pending}
-                onclick={() => action(friend.username, 'accept')}>{$t('friends.accept')}</button
-              ><button class="secondary" disabled={!!pending} onclick={() => action(friend.username, 'decline')}
-                >{$t('friends.decline')}</button
-              >{/if}<button class="ghost" disabled={!!pending} onclick={() => action(friend.username, 'remove')}
-              >{$t('friends.remove')}</button
-            ><button class="ghost" disabled={!!pending} onclick={() => action(friend.username, 'block')}
-              >{$t('friends.block')}</button
+                onclick={() => action(friend.username, 'accept')}
+              >
+                {$t('friends.accept')}
+              </button><button
+                class="secondary"
+                disabled={!!pending}
+                onclick={() => action(friend.username, 'decline')}
+              >
+                {$t('friends.decline')}
+              </button>{/if}<button
+              class="ghost"
+              disabled={!!pending}
+              onclick={() => action(friend.username, 'remove')}
             >
+              {$t('friends.remove')}
+            </button><button class="ghost" disabled={!!pending} onclick={() => action(friend.username, 'block')}>
+              {$t('friends.block')}
+            </button>
           </div>
         </article>{/each}
     </section>{/if}

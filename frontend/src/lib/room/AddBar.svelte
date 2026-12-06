@@ -157,15 +157,15 @@
 <div class="add-bar {variant}">
   <div class="field">
     <label class="sr-only" for={inputId}>{$t('add.label')}</label>
-    <span class="lead" aria-hidden="true"
-      >{#if searching || busy}<Spinner
+    <span class="lead" aria-hidden="true">
+      {#if searching || busy}<Spinner
           size={18}
           class="spin"
         />{:else if value && !isLink && searchEnabled}<MagnifyingGlass size={18} weight="bold" />{:else}<Plus
           size={18}
           weight="bold"
-        />{/if}</span
-    >
+        />{/if}
+    </span>
     <input
       id={inputId}
       bind:this={inputEl}
@@ -186,15 +186,19 @@
         type="button"
         class="ghost clear"
         aria-label={$t('add.clear')}
-        onclick={() => ((value = ''), (results = null))}><X size={16} weight="bold" /></button
-      >{:else}<button
+        onclick={() => ((value = ''), (results = null))}
+      >
+        <X size={16} weight="bold" />
+      </button>{:else}<button
         type="button"
         class="ghost clear"
         aria-label={$t('add.paste')}
         title={$t('add.paste')}
         disabled={!canAdd}
-        onclick={paste}><ClipboardText size={18} weight="bold" /></button
-      >{/if}
+        onclick={paste}
+      >
+        <ClipboardText size={18} weight="bold" />
+      </button>{/if}
   </div>
   {#if value.trim() && (parsed.videos.length || !searchEnabled || isLink)}<div
       class="actions"
@@ -204,21 +208,26 @@
         type="button"
         onclick={() => submit('queue')}
         disabled={busy || !canAdd || (!parsed.videos.length && !parsed.playlistId)}
-        ><Plus size={16} weight="bold" />{$t('add.addToQueue')}</button
       >
+        <Plus size={16} weight="bold" />{$t('add.addToQueue')}
+      </button>
       {#if parsed.videos.length}<button
           type="button"
           class="secondary"
           title={$t('add.playNextHint')}
           onclick={() => submit('next')}
-          disabled={busy || !canAdd}><ArrowBendDownRight size={16} weight="bold" />{$t('add.playNext')}</button
-        ><button
+          disabled={busy || !canAdd}
+        >
+          <ArrowBendDownRight size={16} weight="bold" />{$t('add.playNext')}
+        </button><button
           type="button"
           class="secondary"
           title={$t('add.playNowHint')}
           onclick={() => submit('now')}
-          disabled={busy || !canPlayNow}><Play size={16} weight="fill" />{$t('add.playNow')}</button
-        >{/if}
+          disabled={busy || !canPlayNow}
+        >
+          <Play size={16} weight="fill" />{$t('add.playNow')}
+        </button>{/if}
     </div>{/if}
   {#if hint}<p class="hint" aria-live="polite">{hint}</p>{/if}
   {#if results}<div class="results" transition:fly={{ y: -6, duration: 160 }}>
@@ -227,8 +236,10 @@
           type="button"
           class="ghost"
           aria-label={$t('add.closeResults')}
-          onclick={() => (results = null)}><X size={14} weight="bold" /></button
+          onclick={() => (results = null)}
         >
+          <X size={14} weight="bold" />
+        </button>
       </header>
       {#if !results.length}<p class="muted">{$t('add.noResults')}</p>{/if}
       <ul>
@@ -244,15 +255,19 @@
                 class="ghost"
                 aria-label={$t('add.addTitle', { title: result.title })}
                 title={$t('add.addToQueue')}
-                onclick={() => addResult(result, 'queue')}><Plus size={16} weight="bold" /></button
-              ><button
+                onclick={() => addResult(result, 'queue')}
+              >
+                <Plus size={16} weight="bold" />
+              </button><button
                 type="button"
                 class="ghost"
                 aria-label={$t('add.playTitle', { title: result.title })}
                 title={$t('add.playNow')}
                 disabled={!canPlayNow}
-                onclick={() => addResult(result, 'now')}><Play size={16} weight="fill" /></button
+                onclick={() => addResult(result, 'now')}
               >
+                <Play size={16} weight="fill" />
+              </button>
             </span>
           </li>{/each}
       </ul>

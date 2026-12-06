@@ -33,27 +33,27 @@
       submit();
     }}
   >
-    <label
-      >{$t('auth.username')}<input
+    <label>
+      {$t('auth.username')}<input
         bind:value={username}
         minlength="3"
         maxlength="24"
         pattern="[A-Za-z0-9_]+"
         autocomplete="username"
         required
-      /></label
-    ><label
-      >{$t('auth.password')}<input
+      />
+    </label><label>
+      {$t('auth.password')}<input
         type="password"
         bind:value={password}
         minlength="10"
         maxlength="128"
         autocomplete="new-password"
         required
-      /></label
-    >{#if error}<p class="error" role="alert">{error}</p>{/if}<button disabled={submitting}
-      >{submitting ? $t('home.creating') : $t('auth.createAccount')}</button
-    >
+      />
+    </label>{#if error}<p class="error" role="alert">{error}</p>{/if}<button disabled={submitting}>
+      {submitting ? $t('home.creating') : $t('auth.createAccount')}
+    </button>
   </form>
   <p class="muted">{$t('auth.noEmail')}</p>
 </main>

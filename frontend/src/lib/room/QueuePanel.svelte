@@ -213,33 +213,36 @@
       aria-label={$t('queue.shuffle')}
       onclick={() => command('queue.shuffle')}
       disabled={commandPending || room.queue.length < 2 || !caps['queue.reorder']}
-      ><Shuffle size={15} weight="bold" /></button
-    ><button
+    >
+      <Shuffle size={15} weight="bold" />
+    </button><button
       class="ghost"
       class:active={room.queueLoop}
       title={$t('queue.loopHint')}
       aria-label={$t('queue.loop')}
       aria-pressed={room.queueLoop}
       onclick={() => command('queue.loop', { enabled: !room.queueLoop })}
-      disabled={!caps['queue.reorder']}><Repeat size={15} weight="bold" /></button
+      disabled={!caps['queue.reorder']}
     >
+      <Repeat size={15} weight="bold" />
+    </button>
     <details class="queue-more" use:anchoredMenu>
-      <summary aria-label={$t('queue.more')} title={$t('queue.more')}
-        ><DotsThreeVertical size={16} weight="bold" /></summary
-      >
+      <summary aria-label={$t('queue.more')} title={$t('queue.more')}>
+        <DotsThreeVertical size={16} weight="bold" />
+      </summary>
       <div class="menu">
-        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={copyLinks}
-          ><Copy size={14} weight="bold" />{$t('queue.copyLinks')}</button
-        >
-        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={downloadPlaylist}
-          ><DownloadSimple size={14} weight="bold" />{$t('queue.download')}</button
-        >
-        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={openSave}
-          ><FloppyDisk size={14} weight="bold" />{$t('queue.save')}</button
-        >
-        <button class="ghost" disabled={!caps['queue.add']} onclick={openSaved}
-          ><FolderOpen size={14} weight="bold" />{$t('queue.load')}</button
-        >
+        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={copyLinks}>
+          <Copy size={14} weight="bold" />{$t('queue.copyLinks')}
+        </button>
+        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={downloadPlaylist}>
+          <DownloadSimple size={14} weight="bold" />{$t('queue.download')}
+        </button>
+        <button class="ghost" disabled={!totalStart && !room.playback.media} onclick={openSave}>
+          <FloppyDisk size={14} weight="bold" />{$t('queue.save')}
+        </button>
+        <button class="ghost" disabled={!caps['queue.add']} onclick={openSaved}>
+          <FolderOpen size={14} weight="bold" />{$t('queue.load')}
+        </button>
       </div>
     </details>
   </div>
@@ -264,17 +267,17 @@
         ondragover={(e) => e.preventDefault()}
         ondrop={() => drop(item.id)}
       >
-        {#if caps['queue.reorder']}<span class="handle" aria-hidden="true"
-            ><DotsSixVertical size={16} weight="bold" /></span
-          >{/if}<img src={item.media.thumbnail} alt="" loading="lazy" />
+        {#if caps['queue.reorder']}<span class="handle" aria-hidden="true">
+            <DotsSixVertical size={16} weight="bold" />
+          </span>{/if}<img src={item.media.thumbnail} alt="" loading="lazy" />
         <div>
-          {#if item.next}<span class="next-badge">{$t('queue.nextBadge')}</span>{/if}<b title={item.media.title}
-            >{item.media.title}</b
-          ><small
-            >{i + 1}{item.addedBy ? ` · ${participantNameParts(item.addedBy).label}` : ''}{item.start
+          {#if item.next}<span class="next-badge">{$t('queue.nextBadge')}</span>{/if}<b title={item.media.title}>
+            {item.media.title}
+          </b><small>
+            {i + 1}{item.addedBy ? ` · ${participantNameParts(item.addedBy).label}` : ''}{item.start
               ? ` · ${$t('queue.from', { time: formatDuration(item.start) })}`
-              : ''}</small
-          >
+              : ''}
+          </small>
         </div>
         <button
           class="ghost vote"
@@ -283,12 +286,13 @@
           title={$t('queue.voteHint')}
           onclick={() => command('queue.vote', { itemId: item.id })}
           disabled={!caps['queue.vote']}
-          ><ThumbsUp size={14} weight={item.voted ? 'fill' : 'bold'} />{item.votes}</button
         >
+          <ThumbsUp size={14} weight={item.voted ? 'fill' : 'bold'} />{item.votes}
+        </button>
         <details class="item-menu" use:anchoredMenu>
-          <summary aria-label={$t('queue.itemMore', { title: item.media.title })}
-            ><DotsThreeVertical size={16} weight="bold" /></summary
-          >
+          <summary aria-label={$t('queue.itemMore', { title: item.media.title })}>
+            <DotsThreeVertical size={16} weight="bold" />
+          </summary>
           <div class="menu">
             <button
               class="ghost"
@@ -296,39 +300,49 @@
               onclick={(event) => {
                 closeMenu(event);
                 onPlayNow(item);
-              }}><Play size={14} weight="fill" />{$t('add.playNow')}</button
-            ><button
+              }}
+            >
+              <Play size={14} weight="fill" />{$t('add.playNow')}
+            </button><button
               class="ghost"
               disabled={!caps['queue.reorder'] || i === 0}
               onclick={(event) => {
                 closeMenu(event);
                 onMoveTo(item.id, 0);
-              }}><ArrowBendDownRight size={14} weight="bold" />{$t('add.playNext')}</button
-            ><button
+              }}
+            >
+              <ArrowBendDownRight size={14} weight="bold" />{$t('add.playNext')}
+            </button><button
               class="ghost"
               aria-label={$t('queue.moveUp', { title: item.media.title })}
               disabled={!caps['queue.reorder'] || i === 0}
               onclick={(event) => {
                 closeMenu(event);
                 onMoveTo(item.id, i - 1);
-              }}><CaretUp size={14} weight="bold" />{$t('queue.up')}</button
-            ><button
+              }}
+            >
+              <CaretUp size={14} weight="bold" />{$t('queue.up')}
+            </button><button
               class="ghost"
               aria-label={$t('queue.moveDown', { title: item.media.title })}
               disabled={!caps['queue.reorder'] || i === room.queue.length - 1}
               onclick={(event) => {
                 closeMenu(event);
                 onMoveTo(item.id, i + 1);
-              }}><CaretDown size={14} weight="bold" />{$t('queue.down')}</button
+              }}
             >
+              <CaretDown size={14} weight="bold" />{$t('queue.down')}
+            </button>
           </div>
         </details>
         <button
           class="ghost icon"
           aria-label={$t('queue.remove', { title: item.media.title })}
           onclick={() => onRemove(item)}
-          disabled={!caps['queue.remove']}><X size={16} weight="bold" /></button
+          disabled={!caps['queue.remove']}
         >
+          <X size={16} weight="bold" />
+        </button>
       </li>{/each}
   </ol>{/if}
 {#if room.history.length}<details class="history">
@@ -340,8 +354,9 @@
               aria-label={$t('queue.addAgainTitle', { title: item.title })}
               title={$t('queue.addAgain')}
               onclick={() => onAdd([{ videoId: item.providerId, start: 0 }])}
-              ><ArrowCounterClockwise size={14} weight="bold" /></button
-            >{/if}
+            >
+              <ArrowCounterClockwise size={14} weight="bold" />
+            </button>{/if}
         </li>{/each}
     </ul>
   </details>{/if}
@@ -352,9 +367,9 @@
     <form class="save-form" onsubmit={saveQueue}>
       <label>{$t('queue.saveName')}<input bind:value={saveName} maxlength="60" required /></label>
       <div class="modal-actions">
-        <button type="button" class="secondary" onclick={() => (saveOpen = false)}>{$t('common.cancel')}</button><button
-          >{$t('common.save')}</button
-        >
+        <button type="button" class="secondary" onclick={() => (saveOpen = false)}>
+          {$t('common.cancel')}
+        </button><button>{$t('common.save')}</button>
       </div>
     </form>
   </Dialog>{/if}
@@ -368,8 +383,10 @@
             <button class="secondary small-button" onclick={() => loadSaved(queue)}>{$t('queue.addAll')}</button><button
               class="ghost small-button"
               aria-label={$t('queue.deleteSaved', { name: queue.name })}
-              onclick={() => deleteSaved(queue)}><Trash size={14} weight="bold" /></button
+              onclick={() => deleteSaved(queue)}
             >
+              <Trash size={14} weight="bold" />
+            </button>
           </li>{/each}
       </ul>{/if}
     <div class="modal-actions"><button onclick={() => (savedOpen = false)}>{$t('common.done')}</button></div>

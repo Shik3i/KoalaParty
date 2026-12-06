@@ -127,9 +127,9 @@
 >
   <header class="settings-head">
     <h2>{$t('room.settings')}</h2>
-    <button class="ghost icon-button" aria-label={$t('settings.close')} onclick={onClose}
-      ><X size={16} weight="bold" /></button
-    >
+    <button class="ghost icon-button" aria-label={$t('settings.close')} onclick={onClose}>
+      <X size={16} weight="bold" />
+    </button>
   </header>
   <div class="settings-grid">
     {#if manager}<div class="wide">
@@ -152,19 +152,21 @@
     <div>
       <h3>{$t('settings.access')}</h3>
       <p class="muted">{$t('settings.accessHint')}</p>
-      {#if manager}<label
-          >{$t('settings.visibility')}<select
+      {#if manager}<label>
+          {$t('settings.visibility')}<select
             value={room.visibility}
             disabled={commandPending}
             onchange={(e) => command('room.visibility', { visibility: e.currentTarget.value })}
           >
             <option value="unlisted">{$t('visibility.unlisted')}</option>{#if room.publicRoomsEnabled}<option
-                value="public">{$t('visibility.public')}</option
-              >{/if}<option value="private">{$t('visibility.private')}</option><option value="friends_only"
-              >{$t('visibility.friends_only')}</option
-            >
-          </select></label
-        >{/if}
+                value="public"
+              >
+                {$t('visibility.public')}
+              </option>{/if}<option value="private">{$t('visibility.private')}</option><option value="friends_only">
+              {$t('visibility.friends_only')}
+            </option>
+          </select>
+        </label>{/if}
       <p class="muted small">
         {$t('settings.privacyNote')} <a href="/privacy">{$t('room.privacyDetails')}</a>
       </p>
@@ -244,16 +246,16 @@
           /><span>{$t('settings.waitForAll')}</span>
         </label>
         <p class="muted small">{$t('settings.waitForAllHint')}</p>
-        <label
-          >{$t('settings.countdown')}<select
+        <label>
+          {$t('settings.countdown')}<select
             value={room.countdownSeconds}
             onchange={(e) => command('room.countdown', { seconds: Number(e.currentTarget.value) })}
           >
-            {#each [0, 2, 3, 5] as seconds}<option value={seconds}
-                >{seconds ? $t('settings.countdownSeconds', { seconds }) : $t('settings.countdownOff')}</option
-              >{/each}
-          </select></label
-        >
+            {#each [0, 2, 3, 5] as seconds}<option value={seconds}>
+                {seconds ? $t('settings.countdownSeconds', { seconds }) : $t('settings.countdownOff')}
+              </option>{/each}
+          </select>
+        </label>
       </div>
       <div>
         <h3>SponsorBlock</h3>
@@ -274,36 +276,40 @@
         <p class="muted">{$t('schedule.hint')}</p>
         <form class="inline-form" onsubmit={saveSchedule}>
           <label>{$t('schedule.when')}<input type="datetime-local" bind:value={scheduleDraft} /></label><button
-            class="secondary">{$t('common.save')}</button
+            class="secondary"
           >
+            {$t('common.save')}
+          </button>
         </form>
         {#if room.scheduledAt}<button
             class="ghost small-button"
             onclick={() => {
               scheduleDraft = '';
               void command('room.schedule', { at: 0 });
-            }}>{$t('schedule.clear')}</button
-          >{/if}
+            }}
+          >
+            {$t('schedule.clear')}
+          </button>{/if}
       </div>
       <div>
         <h3>{$t('settings.invitations')}</h3>
         <form class="inline-form" onsubmit={addInvite}>
-          <label
-            >{$t('settings.accountUsername')}<input
+          <label>
+            {$t('settings.accountUsername')}<input
               bind:value={inviteUsername}
               pattern="[A-Za-z0-9_]+"
               minlength="3"
               maxlength="24"
-            /></label
-          ><button disabled={loading}>{$t('settings.invite')}</button>
+            />
+          </label><button disabled={loading}>{$t('settings.invite')}</button>
         </form>
         {#if loading}<p class="muted">{$t('common.loading')}</p>{:else if !invites.length}<p class="muted">
             {$t('settings.noInvitations')}
           </p>{:else}<ul class="list">
             {#each invites as invite (invite.username)}<li>
-                <span>{invite.username}</span><button class="ghost" onclick={() => revokeInvite(invite.username)}
-                  >{$t('settings.revoke')}</button
-                >
+                <span>{invite.username}</span><button class="ghost" onclick={() => revokeInvite(invite.username)}>
+                  {$t('settings.revoke')}
+                </button>
               </li>{/each}
           </ul>{/if}
       </div>
@@ -314,8 +320,10 @@
                 <span>{participantNameParts(ban.displayName || '?').label}</span><button
                   class="ghost"
                   disabled={commandPending}
-                  onclick={() => unban(ban.identityId)}>{$t('settings.unban')}</button
+                  onclick={() => unban(ban.identityId)}
                 >
+                  {$t('settings.unban')}
+                </button>
               </li>{/each}
           </ul>{/if}
       </div>{/if}
@@ -326,15 +334,17 @@
             class="inline-form"
             onsubmit={reportRoom}
           >
-            <label
-              >{$t('settings.reason')}<select bind:value={reportReason}>
+            <label>
+              {$t('settings.reason')}<select bind:value={reportReason}>
                 {#each ['spam', 'illegal_content', 'sexual_content', 'violent_content', 'harassment', 'other'] as const as reason}<option
-                    value={reason}>{$t(`report.${reason}`)}</option
-                  >{/each}
-              </select></label
-            ><button disabled={reportPending}
-              >{reportPending ? $t('settings.submitting') : $t('settings.submitReport')}</button
-            >
+                    value={reason}
+                  >
+                    {$t(`report.${reason}`)}
+                  </option>{/each}
+              </select>
+            </label><button disabled={reportPending}>
+              {reportPending ? $t('settings.submitting') : $t('settings.submitReport')}
+            </button>
           </form>{/if}
       </div>{/if}
     {#if owner}<div>
@@ -342,9 +352,9 @@
         <p class="muted">{$t('settings.transferHint')}</p>
         <ul class="list">
           {#each eligibleOwners as member (member.identityId)}<li>
-              <span>{member.displayName}</span><button class="secondary" onclick={() => onTransfer(member)}
-                >{$t('settings.transferButton')}</button
-              >
+              <span>{member.displayName}</span><button class="secondary" onclick={() => onTransfer(member)}>
+                {$t('settings.transferButton')}
+              </button>
             </li>{/each}
         </ul>
         {#if !eligibleOwners.length}<p class="muted">{$t('settings.noEligible')}</p>{/if}

@@ -43,25 +43,29 @@
         ></span>
       </div>
       <div>
-        <b>{parts.label}{member.identityId === me ? ` ${$t('people.you')}` : ''}</b><small
-          ><span class="role">{roleLabel(member.role)}</span>{#if state === 'buffering'}<span class="state"
-              ><Hourglass size={11} weight="bold" /> {$t('people.buffering')}</span
-            >{:else if state === 'blocked'}<span class="state"
-              ><SpeakerSlash size={11} weight="bold" /> {$t('people.blocked')}</span
-            >{/if}{#if member.permissions['chat.send'] === false}<span class="state">
-              · {$t('people.muted')}</span
-            >{/if}</small
-        >
+        <b>{parts.label}{member.identityId === me ? ` ${$t('people.you')}` : ''}</b><small>
+          <span class="role">{roleLabel(member.role)}</span>{#if state === 'buffering'}<span class="state">
+              <Hourglass size={11} weight="bold" />
+              {$t('people.buffering')}
+            </span>{:else if state === 'blocked'}<span class="state">
+              <SpeakerSlash size={11} weight="bold" />
+              {$t('people.blocked')}
+            </span>{/if}{#if member.permissions['chat.send'] === false}<span class="state">
+              · {$t('people.muted')}
+            </span>{/if}
+        </small>
       </div>
       {#if member.identityId === me}<button
           class="ghost small-button"
           onclick={onEditName}
-          aria-label={$t('people.changeName')}><PencilSimple size={14} weight="bold" /></button
-        >{/if}
+          aria-label={$t('people.changeName')}
+        >
+          <PencilSimple size={14} weight="bold" />
+        </button>{/if}
       {#if manager && member.role !== 'owner' && member.identityId !== me}<details use:anchoredMenu>
-          <summary aria-label={$t('people.manage', { name: member.displayName })}
-            ><DotsThreeVertical size={18} weight="bold" /></summary
-          >
+          <summary aria-label={$t('people.manage', { name: member.displayName })}>
+            <DotsThreeVertical size={18} weight="bold" />
+          </summary>
           <div class="menu">
             <button
               class="ghost"
@@ -69,36 +73,44 @@
               onclick={(event) => {
                 closeMenu(event);
                 onMemberAction(member, 'role');
-              }}>{member.role === 'admin' ? $t('people.makeMember') : $t('people.makeAdmin')}</button
-            >{#if member.role === 'member'}<button
+              }}
+            >
+              {member.role === 'admin' ? $t('people.makeMember') : $t('people.makeAdmin')}
+            </button>{#if member.role === 'member'}<button
                 class="ghost"
                 disabled={commandPending}
                 onclick={(event) => {
                   closeMenu(event);
                   onMemberAction(member, 'mute');
-                }}>{member.permissions['chat.send'] === false ? $t('people.unmute') : $t('people.mute')}</button
-              >{/if}<button
+                }}
+              >
+                {member.permissions['chat.send'] === false ? $t('people.unmute') : $t('people.mute')}
+              </button>{/if}<button
               class="ghost"
               disabled={commandPending}
               onclick={(event) => {
                 closeMenu(event);
                 onMemberAction(member, 'kick');
-              }}>{$t('people.kick')}</button
-            ><button
+              }}
+            >
+              {$t('people.kick')}
+            </button><button
               class="danger"
               disabled={commandPending}
               onclick={(event) => {
                 closeMenu(event);
                 onMemberAction(member, 'ban');
-              }}>{$t('people.ban')}</button
+              }}
             >
+              {$t('people.ban')}
+            </button>
           </div>
         </details>{/if}
     </li>{/each}
 </ul>
-<button class="secondary invite-wide" onclick={onInvite}
-  ><ShareNetwork size={16} weight="bold" />{$t('people.inviteMore')}</button
->
+<button class="secondary invite-wide" onclick={onInvite}>
+  <ShareNetwork size={16} weight="bold" />{$t('people.inviteMore')}
+</button>
 
 <style>
   .members {

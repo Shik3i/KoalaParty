@@ -318,9 +318,9 @@
           <div class="form-group">
             <label for="room-max-idle">
               <strong>Room Maximum Idle TTL</strong>
-              <span class="hint"
-                >How long empty/idle rooms remain active before being cleaned up (e.g., 8760h, 24h).</span
-              >
+              <span class="hint">
+                How long empty/idle rooms remain active before being cleaned up (e.g., 8760h, 24h).
+              </span>
             </label>
             <input
               id="room-max-idle"
@@ -344,8 +344,9 @@
               disabled={settingLocked('activity_max_age')}
               required
             />
-            {#if settingLocked('activity_max_age')}<small class="hint">Managed by KOALAPARTY_ACTIVITY_MAX_AGE.</small
-              >{/if}
+            {#if settingLocked('activity_max_age')}<small class="hint">
+                Managed by KOALAPARTY_ACTIVITY_MAX_AGE.
+              </small>{/if}
           </div>
 
           <div class="form-group">
@@ -361,9 +362,9 @@
               disabled={settingLocked('activity_max_events')}
               required
             />
-            {#if settingLocked('activity_max_events')}<small class="hint"
-                >Managed by KOALAPARTY_ACTIVITY_MAX_EVENTS.</small
-              >{/if}
+            {#if settingLocked('activity_max_events')}<small class="hint">
+                Managed by KOALAPARTY_ACTIVITY_MAX_EVENTS.
+              </small>{/if}
           </div>
 
           <div class="form-group checkbox-group">

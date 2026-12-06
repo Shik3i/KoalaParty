@@ -41,16 +41,11 @@
       submit();
     }}
   >
-    <label>{$t('auth.username')}<input bind:value={username} autocomplete="username" required /></label><label
-      >{$t('auth.password')}<input
-        type="password"
-        bind:value={password}
-        autocomplete="current-password"
-        required
-      /></label
-    >{#if error}<p class="error" role="alert">{error}</p>{/if}<button disabled={submitting}
-      >{submitting ? $t('auth.loggingIn') : $t('auth.login')}</button
-    ><a href="/register">{$t('auth.createInstead')}</a>
+    <label>{$t('auth.username')}<input bind:value={username} autocomplete="username" required /></label><label>
+      {$t('auth.password')}<input type="password" bind:value={password} autocomplete="current-password" required />
+    </label>{#if error}<p class="error" role="alert">{error}</p>{/if}<button disabled={submitting}>
+      {submitting ? $t('auth.loggingIn') : $t('auth.login')}
+    </button><a href="/register">{$t('auth.createInstead')}</a>
   </form>
   <p class="muted">{$t('auth.noRecovery')}</p>
 </main>

@@ -200,26 +200,32 @@
         class:mentioned={message.identityId !== me && mentionsMe(message.text)}
       >
         {#if !grouped(index)}<header>
-            <span class="badge" aria-hidden="true">{parts.badge}</span><b>{parts.label}</b><time datetime={message.at}
-              >{time(message.at)}</time
-            >
+            <span class="badge" aria-hidden="true">{parts.badge}</span><b>{parts.label}</b><time datetime={message.at}>
+              {time(message.at)}
+            </time>
           </header>{/if}
         <p>
           {#each splitTimestamps(message.text) as part, tsIndex (tsIndex)}{#if part.seconds !== undefined && canSeek}<button
                 type="button"
                 class="timestamp"
                 title={$t('chat.jumpTo', { time: part.text })}
-                onclick={() => onSeek(part.seconds!)}>{part.text}</button
-              >{:else}{#each splitMentions(part.text) as sub, subIndex (subIndex)}{#if sub.isMention}<span
+                onclick={() => onSeek(part.seconds!)}
+              >
+                {part.text}
+              </button>{:else}{#each splitMentions(part.text) as sub, subIndex (subIndex)}{#if sub.isMention}<span
                     class="mention"
-                    class:highlight={myName && sub.text.toLowerCase() === '@' + myName}>{sub.text}</span
-                  >{:else}{sub.text}{/if}{/each}{/if}{/each}
+                    class:highlight={myName && sub.text.toLowerCase() === '@' + myName}
+                  >
+                    {sub.text}
+                  </span>{:else}{sub.text}{/if}{/each}{/if}{/each}
         </p>
         {#if canAdd && parseYouTubeInput(message.text).videos.length}<button
             type="button"
             class="secondary add-link"
-            onclick={() => onAddLink(message.text)}><Plus size={13} weight="bold" />{$t('add.addToQueue')}</button
-          >{/if}
+            onclick={() => onAddLink(message.text)}
+          >
+            <Plus size={13} weight="bold" />{$t('add.addToQueue')}
+          </button>{/if}
       </article>{/each}
   </div>
 
@@ -228,8 +234,10 @@
         type="button"
         class="ghost"
         aria-label={$t('player.reactWith', { emoji })}
-        onclick={() => onReact(emoji)}>{emoji}</button
-      >{/each}
+        onclick={() => onReact(emoji)}
+      >
+        {emoji}
+      </button>{/each}
     <button
       type="button"
       class="ghost sound-toggle"
@@ -282,9 +290,9 @@
       disabled={!canChat || !connected}
       oninput={handleInput}
       onkeydown={onKeydown}></textarea>
-    <button aria-label={$t('chat.send')} disabled={!canChat || !connected || !text.trim()}
-      ><PaperPlaneRight size={18} weight="fill" /></button
-    >
+    <button aria-label={$t('chat.send')} disabled={!canChat || !connected || !text.trim()}>
+      <PaperPlaneRight size={18} weight="fill" />
+    </button>
   </form>
 </div>
 

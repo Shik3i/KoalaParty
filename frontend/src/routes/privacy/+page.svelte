@@ -161,9 +161,9 @@
         wird der datenschutzfreundliche Hash-Präfix-Endpunkt genutzt: Übertragen werden nur die ersten vier Zeichen des
         SHA-256-Hashs der Video-ID – passend zu vielen Videos gleichzeitig –, nie die vollständige Video-ID, dein
         Browser oder deine IP. Die Abschnittsdaten stehen unter der Lizenz
-        <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer"
-          >CC BY-NC-SA 4.0</a
-        >. Besitzer und Admins können die Funktion pro Raum abschalten, Betreiber vollständig mit
+        <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">
+          CC BY-NC-SA 4.0
+        </a>. Besitzer und Admins können die Funktion pro Raum abschalten, Betreiber vollständig mit
         <code>KOALAPARTY_SPONSORBLOCK=false</code>.
       </p>
     </section>
@@ -361,9 +361,9 @@
         SponsorBlock's privacy-preserving hash-prefix endpoint: only the first four characters of the video ID's SHA-256
         hash are sent — matching many videos at once — never the full video ID or your browser or IP. Segment data is
         licensed
-        <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer"
-          >CC BY-NC-SA 4.0</a
-        >. Owners and admins can turn it off per room, and operators can disable it entirely with
+        <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">
+          CC BY-NC-SA 4.0
+        </a>. Owners and admins can turn it off per room, and operators can disable it entirely with
         <code>KOALAPARTY_SPONSORBLOCK=false</code>.
       </p>
     </section>

@@ -110,9 +110,9 @@
     <h1>{$t('home.headline1')}<br /><span>{$t('home.headline2')}</span></h1>
     <p class="lede">{$t('home.lede')}</p>
     <div class="actions">
-      <button type="button" onclick={() => createRoom()} disabled={creating}
-        >{creating ? $t('home.creating') : $t('home.create')}<ArrowRight size={18} weight="bold" /></button
-      >
+      <button type="button" onclick={() => createRoom()} disabled={creating}>
+        {creating ? $t('home.creating') : $t('home.create')}<ArrowRight size={18} weight="bold" />
+      </button>
       <a class="button secondary" href="/discover"><Compass size={18} weight="bold" />{$t('home.browse')}</a>
     </div>
     <p class="warning">{$t('home.anonWarning')}</p>
@@ -127,27 +127,27 @@
         joinOrCreate();
       }}
     >
-      <label
-        >{$t('home.joinLabel')}<input
+      <label>
+        {$t('home.joinLabel')}<input
           bind:value={roomCode}
           placeholder={$t('home.joinPlaceholder')}
           autocomplete="off"
-        /></label
-      ><button type="submit" disabled={creating}
-        >{creating
+        />
+      </label><button type="submit" disabled={creating}>
+        {creating
           ? $t('home.creating')
           : !roomCode.trim()
             ? $t('home.create')
             : parseYouTubeInput(roomCode).videos.length || parseYouTubeInput(roomCode).playlistId
               ? $t('home.startWithVideo')
-              : $t('home.join')}<ArrowRight size={17} weight="bold" /></button
-      >
+              : $t('home.join')}<ArrowRight size={17} weight="bold" />
+      </button>
     </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="signals">
-      <span><Broadcast size={15} weight="bold" />{$t('home.signalSync')}</span><span
-        ><InfinityIcon size={15} weight="bold" />{$t('home.signalPermanent')}</span
-      ><span><UserCircle size={15} weight="bold" />{$t('home.signalAccount')}</span>
+      <span><Broadcast size={15} weight="bold" />{$t('home.signalSync')}</span><span>
+        <InfinityIcon size={15} weight="bold" />{$t('home.signalPermanent')}
+      </span><span><UserCircle size={15} weight="bold" />{$t('home.signalAccount')}</span>
     </div>
   </aside>
 </main>
@@ -166,20 +166,22 @@
             <span class="room-code">{room.id}</span>
             <strong>{room.label}</strong>
             <span class="recent-title">{room.title || $t('home.readyToWatch')}</span>
-            {#if roomPreviews.has(room.id)}{@const preview = roomPreviews.get(room.id)!}<span class="recent-meta"
-                >{$t(preview.status === 'playing' ? 'home.previewPlaying' : 'home.previewPaused', {
+            {#if roomPreviews.has(room.id)}{@const preview = roomPreviews.get(room.id)!}<span class="recent-meta">
+                {$t(preview.status === 'playing' ? 'home.previewPlaying' : 'home.previewPaused', {
                   count: preview.participants,
                   time: fmtRecentTime(preview.position),
-                })}</span
-              >{/if}
+                })}
+              </span>{/if}
           </a>
           <button
             class="icon-button secondary"
             type="button"
             aria-label={$t('home.forgetRoom', { room: room.label })}
             title={$t('home.forget')}
-            onclick={() => (recentRooms = forgetRoom(room.id))}><X size={16} weight="bold" /></button
+            onclick={() => (recentRooms = forgetRoom(room.id))}
           >
+            <X size={16} weight="bold" />
+          </button>
         </article>
       {/each}
     </div>
@@ -211,21 +213,21 @@
   <p class="muted">{$t('home.compareBody')}</p>
   <div class="compare-table" role="table" aria-label={$t('home.compareTitle')}>
     <div class="row head" role="row">
-      <span role="columnheader"></span><span role="columnheader">KoalaParty</span><span role="columnheader"
-        >{$t('home.compareOthers')}</span
-      >
+      <span role="columnheader"></span><span role="columnheader">KoalaParty</span><span role="columnheader">
+        {$t('home.compareOthers')}
+      </span>
     </div>
     {#each ['account', 'ads', 'tracking', 'chat', 'countdown', 'open'] as const as row (row)}<div
         class="row"
         role="row"
       >
         <span role="rowheader">{$t(`home.compare.${row}`)}</span>
-        <span role="cell" class="yes"
-          ><Check size={18} weight="bold" /><span class="sr-only">{$t('home.yes')}</span></span
-        >
-        <span role="cell" class="other"
-          ><Minus size={18} weight="bold" /><small>{$t(`home.compare.${row}.others`)}</small></span
-        >
+        <span role="cell" class="yes">
+          <Check size={18} weight="bold" /><span class="sr-only">{$t('home.yes')}</span>
+        </span>
+        <span role="cell" class="other">
+          <Minus size={18} weight="bold" /><small>{$t(`home.compare.${row}.others`)}</small>
+        </span>
       </div>{/each}
   </div>
 </section>

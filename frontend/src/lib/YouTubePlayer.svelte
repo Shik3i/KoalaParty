@@ -1084,35 +1084,35 @@
 <div class="player">
   <div class="player-host" bind:this={host}></div>
   {#if autoplayBlocked && !playerError}<div class="autoplay-scrim">
-      <button class="autoplay-prompt" aria-label={$t('player.joinAria')} onclick={resumeAutoplay}
-        ><SpeakerHigh size={22} weight="fill" /><span
-          ><b>{$t('player.join')}</b><small>{$t('player.autoplayBlocked')}</small></span
-        ></button
-      >
+      <button class="autoplay-prompt" aria-label={$t('player.joinAria')} onclick={resumeAutoplay}>
+        <SpeakerHigh size={22} weight="fill" /><span>
+          <b>{$t('player.join')}</b><small>{$t('player.autoplayBlocked')}</small>
+        </span>
+      </button>
     </div>{/if}
   {#if playerError}<div class="player-error" role="alert">
       <span><Warning size={38} weight="fill" /></span>
       <p>{playerError}</p>
-      <small
-        >{playerErrorCode === 153
+      <small>
+        {playerErrorCode === 153
           ? $t('playerError.identity')
           : playerErrorCode !== null && !isRetryablePlayerError(playerErrorCode)
             ? $t('playerError.permanent')
-            : $t('playerError.recover')}</small
-      >
+            : $t('playerError.recover')}
+      </small>
       <div class="player-error-actions">
-        {#if player && ready}<button class="secondary" onclick={() => retryCurrentVideo('manual')}
-            >{$t('player.tryAgain')}</button
-          >{:else}<button class="secondary" onclick={retryInitialization}>{$t('player.reload')}</button>{/if}
-        {#if onSkip && lastMediaId}<button class="secondary skip-broken" onclick={() => onSkip(lastMediaId!)}
-            ><SkipForward size={16} weight="fill" />{$t('player.skipBroken')}</button
-          >{/if}
+        {#if player && ready}<button class="secondary" onclick={() => retryCurrentVideo('manual')}>
+            {$t('player.tryAgain')}
+          </button>{:else}<button class="secondary" onclick={retryInitialization}>{$t('player.reload')}</button>{/if}
+        {#if onSkip && lastMediaId}<button class="secondary skip-broken" onclick={() => onSkip(lastMediaId!)}>
+            <SkipForward size={16} weight="fill" />{$t('player.skipBroken')}
+          </button>{/if}
       </div>
     </div>{/if}
   {#if !videoId && showEmpty}<div class="empty">
-      <span
-        >{#if hasQueue}<Hourglass size={40} weight="regular" />{:else}<Play size={40} weight="fill" />{/if}</span
-      >
+      <span>
+        {#if hasQueue}<Hourglass size={40} weight="regular" />{:else}<Play size={40} weight="fill" />{/if}
+      </span>
       <p>{hasQueue ? $t('player.nothingPlaying') : $t('player.addToStart')}</p>
     </div>{/if}
 </div>
