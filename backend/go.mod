@@ -2,7 +2,7 @@ module github.com/Shik3i/KoalaParty/backend
 
 go 1.26.10
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
