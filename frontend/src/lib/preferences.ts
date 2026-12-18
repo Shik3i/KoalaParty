@@ -2,6 +2,7 @@ import { writable } from 'svelte/store';
 
 const BUBBLES_KEY = 'koalaparty.chatBubbles';
 const CAPTIONS_KEY = 'koalaparty.suppressCaptions';
+const MASCOT_KEY = 'koalaparty.mascot';
 
 function getBooleanStorage(key: string, defaultValue: boolean): boolean {
   if (typeof localStorage === 'undefined') return defaultValue;
@@ -25,6 +26,8 @@ function setBooleanStorage(key: string, value: boolean) {
 export const chatBubblesEnabled = writable<boolean>(getBooleanStorage(BUBBLES_KEY, true));
 export const suppressCaptionsEnabled = writable<boolean>(getBooleanStorage(CAPTIONS_KEY, true));
 
+export const mascotEnabled = writable<boolean>(getBooleanStorage(MASCOT_KEY, true));
+
 export function setChatBubbles(enabled: boolean) {
   chatBubblesEnabled.set(enabled);
   setBooleanStorage(BUBBLES_KEY, enabled);
@@ -33,4 +36,9 @@ export function setChatBubbles(enabled: boolean) {
 export function setSuppressCaptions(enabled: boolean) {
   suppressCaptionsEnabled.set(enabled);
   setBooleanStorage(CAPTIONS_KEY, enabled);
+}
+
+export function setMascot(enabled: boolean) {
+  mascotEnabled.set(enabled);
+  setBooleanStorage(MASCOT_KEY, enabled);
 }
