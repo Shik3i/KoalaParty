@@ -282,6 +282,16 @@ export const de: Record<MessageKey, string> = {
     'Verhindert, dass YouTube beim Starten von Videos automatisch Untertitel einblendet.',
   'settings.chatBubbles': 'Schwebende Chatblasen über dem Video',
   'settings.chatBubblesHint': 'Neue Chatnachrichten direkt über dem Videoplayer einblenden.',
+  'settings.mascot': 'Koala über dem Video',
+  'settings.mascotHint':
+    'Ein kleiner Koala reagiert auf Wiedergabe und Reaktionen im Raum. Er sieht und hört nichts vom Video.',
+  'mascot.idle': 'Koala wartet',
+  'mascot.watching': 'Koala schaut mit',
+  'mascot.waiting': 'Koala wartet aufs Laden',
+  'mascot.laughing': 'Koala lacht',
+  'mascot.surprised': 'Koala staunt',
+  'mascot.cheering': 'Koala jubelt',
+  'mascot.sleepy': 'Koala schläft',
   'settings.together': 'Gemeinsam schauen',
   'settings.waitForAll': 'Auf alle warten',
   'settings.waitForAllHint':

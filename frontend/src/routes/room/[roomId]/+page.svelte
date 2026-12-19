@@ -18,11 +18,12 @@
   import ActivityPanel from '$lib/room/ActivityPanel.svelte';
   import PlayerBar from '$lib/room/PlayerBar.svelte';
   import SkipOverlay from '$lib/room/SkipOverlay.svelte';
+  import MascotOverlay from '$lib/room/MascotOverlay.svelte';
   import InviteDialog from '$lib/room/InviteDialog.svelte';
   import Ambilight from '$lib/room/Ambilight.svelte';
   import ShortcutsDialog from '$lib/room/ShortcutsDialog.svelte';
   import { toggleMute } from '$lib/volume';
-  import { chatBubblesEnabled } from '$lib/preferences';
+  import { chatBubblesEnabled, mascotEnabled } from '$lib/preferences';
   import { sleepTimer, clearSleepTimer } from '$lib/sleepTimer';
   import RecapDialog, { type RecapStats } from '$lib/room/RecapDialog.svelte';
   import Dialog from '$lib/room/Dialog.svelte';
@@ -140,6 +141,7 @@
   let chat: ChatMessage[] = [];
   let unread = 0;
   let presence: Record<string, PresenceState> = {};
+  let lastReaction: { id: string; emoji: string } | null = null;
   let myPresence: PresenceState = 'idle';
   let sentPresence = '';
   let splash: string | null = null;
@@ -1210,6 +1212,7 @@
     const badge = sender ? participantNameParts(sender.displayName).badge : '';
     const reaction = { id: randomUUID(), emoji, badge, x: Math.round(Math.random() * 60) };
     reactions = [...reactions, reaction].slice(-24);
+    lastReaction = { id: reaction.id, emoji };
     const timer = setTimeout(() => {
       reactions = reactions.filter((item) => item.id !== reaction.id);
       reactionTimers = reactionTimers.filter((t) => t !== timer);
@@ -1837,6 +1840,7 @@
               >
                 <small>{$t('room.nowPlaying')}</small><b>{room.playback.media.title}</b>
               </div>{/if}
+            {#if $mascotEnabled}<MascotOverlay status={room.playback.status} reaction={lastReaction} />{/if}
             <div class="reaction-overlay" aria-live="polite">
               {#each reactions as reaction (reaction.id)}<span
                   style={`right:${reaction.x}px`}
