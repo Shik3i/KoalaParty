@@ -2,6 +2,13 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
+## [0.19.1] - 2026-12-27
+
+### Changed
+
+- **Structural landing-page decluttering:** Replaced stacked box-on-box sections below the fold with open borderless editorial layouts separated by subtle hairlines — removed the outer box and grey side-pillar bug on the 4-column highlights strip, turned the comparison table into a clean two-column hairline list, condensed the KoalaSync promo into a single compact strip with an inline logo row (no outer box, corner blob, or 8 individual brand cards), softened the `LiveDemo` frame, and kept the Join card submit button secondary until the user enters a link or code.
+- **Calmer room UI:** Removed card borders inside `SettingsPanel` in favor of clean hairline dividers, removed the redundant pill border around `.reaction-bar`, and lowered `.player-note` visual weight.
+
 ## [0.19.0] - 2026-12-27
 
 ### Added

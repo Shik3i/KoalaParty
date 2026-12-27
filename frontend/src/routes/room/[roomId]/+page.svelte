@@ -2716,7 +2716,7 @@
   }
   .player-note {
     font-size: 0.67rem;
-    opacity: 0.72;
+    opacity: 0.55;
   }
   .player-note a {
     color: inherit;
@@ -2726,10 +2726,10 @@
     align-items: center;
     gap: 0.05rem;
     flex: 0 0 auto;
-    padding: 0.2rem 0.35rem;
+    padding: 0;
     border-radius: 999px;
-    background: var(--surface-panel);
-    border: 1px solid var(--border-subtle);
+    background: transparent;
+    border: 0;
   }
   .reaction-bar button {
     font-size: 1.05rem;

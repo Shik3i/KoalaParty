@@ -151,11 +151,11 @@
 
 <style>
   .demo {
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     overflow: hidden;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid color-mix(in srgb, var(--border-subtle) 90%, transparent);
     background: var(--surface-panel);
-    box-shadow: var(--shadow-panel);
+    box-shadow: 0 20px 50px rgba(3, 12, 8, 0.16);
     user-select: none;
   }
   .chrome {

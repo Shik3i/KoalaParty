@@ -11,135 +11,133 @@
   ];
 </script>
 
-<section class="sync-promo panel" aria-labelledby="koalasync-title">
-  <div class="copy">
-    <p class="eyebrow">{$t('promo.eyebrow')}</p>
-    <h2 id="koalasync-title">{$t('promo.title')}</h2>
-    <p>{$t('promo.body')}</p>
-    <a class="button" href="https://sync.koalastuff.net/" target="_blank" rel="noopener noreferrer">
-      {$t('promo.cta')} <span aria-hidden="true">↗</span>
-    </a>
-  </div>
-
-  <div class="platforms" aria-label={$t('promo.platforms')}>
-    {#each platforms as platform}
-      <div class:wide={platform.wide} class="platform">
-        <img src={platform.icon} alt="" width={platform.wide ? 54 : 28} height="28" />
-        <span>{platform.name}</span>
+<section class="sync-promo" aria-labelledby="koalasync-title">
+  <div class="inner">
+    <div class="promo-top">
+      <div class="copy">
+        <p class="eyebrow">{$t('promo.eyebrow')}</p>
+        <h2 id="koalasync-title">{$t('promo.title')}</h2>
+        <p class="body">{$t('promo.body')}</p>
       </div>
-    {/each}
-    <div class="platform more"><strong>+</strong><span>{$t('promo.more')}</span></div>
-  </div>
+      <a class="button secondary cta" href="https://sync.koalastuff.net/" target="_blank" rel="noopener noreferrer">
+        {$t('promo.cta')} <span aria-hidden="true">↗</span>
+      </a>
+    </div>
 
-  <p class="trademark">
-    {$t('promo.trademark')}
-  </p>
+    <div class="platforms" aria-label={$t('promo.platforms')}>
+      {#each platforms as platform}
+        <div class:wide={platform.wide} class="platform">
+          <img src={platform.icon} alt="" width={platform.wide ? 42 : 20} height="20" />
+          <span>{platform.name}</span>
+        </div>
+      {/each}
+      <div class="platform more"><span>+ {$t('promo.more')}</span></div>
+    </div>
+
+    <p class="trademark">{$t('promo.trademark')}</p>
+  </div>
 </section>
 
 <style>
   .sync-promo {
-    max-width: 1120px;
-    margin: 0 auto 4.5rem;
-    padding: clamp(1.5rem, 3.5vw, 2.5rem);
+    max-width: 1080px;
+    margin: 0 auto 3.5rem;
+    padding: 0 clamp(1rem, 4vw, 2.5rem);
+  }
+  .inner {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: clamp(2.5rem, 5vw, 3.8rem);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr);
-    gap: clamp(1.8rem, 5vw, 4rem);
-    align-items: center;
-    overflow: hidden;
-    position: relative;
+    gap: 1.75rem;
   }
-  .sync-promo::after {
-    content: '';
-    position: absolute;
-    width: 18rem;
-    height: 18rem;
-    right: -7rem;
-    top: -9rem;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--accent-muted) 55%, transparent);
-    pointer-events: none;
+  .promo-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
   }
-  .copy,
-  .platforms,
-  .trademark {
-    position: relative;
-    z-index: 1;
+  .copy {
+    max-width: 36rem;
+    display: grid;
+    gap: 0.45rem;
   }
   .eyebrow {
     color: var(--accent-primary);
-    font-size: 0.76rem;
-    font-weight: 800;
-    letter-spacing: 0.12em;
+    font-size: 0.72rem;
+    font-weight: 760;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    margin-bottom: 0.8rem;
+    margin: 0;
   }
   h2 {
-    font-size: clamp(1.75rem, 4vw, 3rem);
-    line-height: 1.08;
-    margin-bottom: 1rem;
+    font-size: clamp(1.35rem, 2.6vw, 1.95rem);
+    font-weight: 760;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    margin: 0;
   }
-  .copy > p:not(.eyebrow) {
-    color: var(--text-secondary);
-    line-height: 1.65;
-    max-width: 38rem;
+  .body {
+    color: var(--text-muted);
+    font-size: 0.94rem;
+    line-height: 1.55;
+    margin: 0;
   }
-  .button {
-    margin-top: 0.5rem;
+  .cta {
+    border-radius: 999px;
+    padding: 0.62rem 1.15rem;
+    font-size: 0.88rem;
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   .platforms {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 1.25rem;
   }
   .platform {
-    min-height: 4rem;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.7rem;
-    padding: 0.8rem 0.9rem;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface-elevated) 92%, transparent);
+    gap: 0.45rem;
     color: var(--text-secondary);
-    font-size: 0.84rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    font-weight: 600;
+    opacity: 0.78;
+    transition:
+      opacity 180ms ease,
+      transform 180ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  }
+  .platform:hover {
+    opacity: 1;
+    transform: translateY(-1px);
   }
   .platform img {
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
     object-fit: contain;
     flex: 0 0 auto;
   }
   .platform.wide img {
-    width: 54px;
+    width: 42px;
   }
-  .more strong {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--accent-muted);
-    color: var(--accent-primary);
-    font-size: 1.2rem;
+  .more {
+    color: var(--text-muted);
+    font-weight: 550;
   }
   .trademark {
-    grid-column: 1 / -1;
-    margin: -1rem 0 0;
+    margin: 0;
     color: var(--text-muted);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     line-height: 1.5;
-    text-align: center;
+    opacity: 0.72;
   }
-  @media (max-width: 800px) {
-    .sync-promo {
-      margin-inline: 1rem;
-      grid-template-columns: minmax(0, 1fr);
+  @media (max-width: 640px) {
+    .promo-top {
+      align-items: flex-start;
     }
-  }
-  @media (max-width: 440px) {
     .platforms {
-      grid-template-columns: minmax(0, 1fr);
+      gap: 0.6rem 1rem;
     }
   }
 </style>

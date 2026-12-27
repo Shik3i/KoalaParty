@@ -398,19 +398,22 @@
   .settings-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    gap: 1.35rem 2rem;
   }
   .settings-grid > div {
-    padding: 0.9rem;
-    border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--surface-elevated) 50%, transparent);
+    padding: 0.9rem 0 0.25rem;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 80%, transparent);
+    border-radius: 0;
+    background: transparent;
     display: grid;
     gap: 0.55rem;
     align-content: start;
   }
   .settings-grid > .wide {
     grid-column: 1 / -1;
+    border-top: 0;
+    padding-top: 0.2rem;
   }
   .modes {
     display: grid;
@@ -521,7 +524,7 @@
     border-top: 1px solid var(--border-subtle);
   }
   .danger-settings {
-    border-color: color-mix(in srgb, var(--danger) 45%, var(--border-subtle)) !important;
+    border-top-color: color-mix(in srgb, var(--danger) 55%, var(--border-subtle)) !important;
   }
   @media (max-width: 900px) {
     .settings-grid {
