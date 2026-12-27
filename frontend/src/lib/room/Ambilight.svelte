@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ambilight, extractPalette } from '$lib/ambilight';
+  import { ambilight, extractPalette } from '#lib/ambilight';
 
   let {
     thumbnail = null,

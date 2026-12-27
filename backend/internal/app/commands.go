@@ -275,32 +275,41 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			return snapshot{}, errors.New("invalid sponsor segment")
 		}
 		var status, providerID string
-		var live float64
+		var live, mediaDuration float64
 		var enabled bool
 		if e = tx.QueryRow(`SELECT p.status,
 			p.position_seconds + CASE WHEN p.status='playing' THEN max(0,(julianday('now')-julianday(p.updated_at))*86400)*p.playback_rate ELSE 0 END,
-			coalesce(m.provider_media_id,''), r.sponsorblock_enabled
-			FROM playback_states p JOIN rooms r ON r.id=p.room_id LEFT JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id=?`, room).Scan(&status, &live, &providerID, &enabled); e != nil {
+			coalesce(m.provider_media_id,''), coalesce(m.duration_seconds,0), r.sponsorblock_enabled
+			FROM playback_states p JOIN rooms r ON r.id=p.room_id LEFT JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id=?`, room).Scan(&status, &live, &providerID, &mediaDuration, &enabled); e != nil {
 			return snapshot{}, e
 		}
 		if !enabled || a.segments == nil || status != "playing" {
 			return snapshot{}, errStale
 		}
+		knownSegments := a.segments.peek(providerID)
 		var segment *sponsorSegment
-		for _, known := range a.segments.peek(providerID) {
+		for _, known := range knownSegments {
 			if math.Abs(known.Start-in.Start) < 0.01 && math.Abs(known.End-in.End) < 0.01 && contains(sponsorSkipCategories, known.Category) {
-				segment = &known
+				s := known
+				segment = &s
 				break
 			}
 		}
-		// A little slack for clock skew and the client's poll interval; once the room
-		// is past the segment (someone else already skipped) the report is stale.
-		if segment == nil || live < segment.Start-3 || live >= segment.End-0.2 {
+		if segment == nil {
 			return snapshot{}, errStale
 		}
-		_, e = tx.Exec("UPDATE playback_states SET position_seconds=?,revision=revision+1,updated_at=strftime('%Y-%m-%d %H:%M:%f','now'),updated_by_identity_id=? WHERE room_id=?", segment.End, p.IdentityID, room)
+		targetEnd := mergedSponsorEnd(knownSegments, *segment)
+		if mediaDuration > 0 && targetEnd > mediaDuration {
+			targetEnd = mediaDuration
+		}
+		// Slack for clock skew and client polling; once the room is past the merged
+		// segment end (someone else already skipped) the report is stale.
+		if live < segment.Start-5 || live >= targetEnd-0.2 {
+			return snapshot{}, errStale
+		}
+		_, e = tx.Exec("UPDATE playback_states SET position_seconds=?,revision=revision+1,updated_at=strftime('%Y-%m-%d %H:%M:%f','now'),updated_by_identity_id=? WHERE room_id=?", targetEnd, p.IdentityID, room)
 		eventType = "player.seek"
-		payload["position"] = segment.End
+		payload["position"] = targetEnd
 		payload["sponsor"] = segment.Category
 	case "player.play", "player.pause", "player.seek":
 		var in struct {
@@ -496,6 +505,9 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			shuffled = append(shuffled, id)
 		}
 		rows.Close()
+		if e = rows.Err(); e != nil {
+			return snapshot{}, e
+		}
 		_, e = tx.Exec("UPDATE room_queue_items SET position=position+1000000 WHERE room_id=?", room)
 		for position, id := range shuffled {
 			if e == nil {
@@ -547,10 +559,14 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			var currentMedia sql.NullString
 			_ = tx.QueryRow("SELECT current_media_id FROM playback_states WHERE room_id=?", room).Scan(&currentMedia)
 			if currentMedia.Valid {
-				var pos int
-				_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
-				if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id) VALUES(?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID); e != nil {
-					return snapshot{}, e
+				var qCount int
+				_ = tx.QueryRow("SELECT count(*) FROM room_queue_items WHERE room_id=?", room).Scan(&qCount)
+				if qCount < maxQueueItems {
+					var pos int
+					_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
+					if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id) VALUES(?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID); e != nil {
+						return snapshot{}, e
+					}
 				}
 			}
 		}
@@ -580,7 +596,20 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		eventType = "media.skip_voted"
 		if votes >= skipVotesNeeded(a.hub.activeCount(room)) {
 			eventType = "media.vote_skipped"
+			var loop bool
+			_ = tx.QueryRow("SELECT queue_loop FROM rooms WHERE id=?", room).Scan(&loop)
 			if e = addCurrentToHistory(tx, room); e == nil {
+				if loop {
+					var qCount int
+					_ = tx.QueryRow("SELECT count(*) FROM room_queue_items WHERE room_id=?", room).Scan(&qCount)
+					if qCount < maxQueueItems {
+						var pos int
+						_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
+						if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id) VALUES(?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID); e != nil {
+							return snapshot{}, e
+						}
+					}
+				}
 				activatedVideoID, e = advanceQueue(tx, room, p.IdentityID)
 			}
 		}
@@ -981,7 +1010,7 @@ func setCurrentMedia(tx *sql.Tx, room, actor, mediaID string, start float64) err
 func advanceQueue(tx *sql.Tx, room, actor string) (string, error) {
 	var mediaID, queueItemID string
 	var start float64
-	e := tx.QueryRow("SELECT q.id,q.media_id,q.start_seconds FROM room_queue_items q LEFT JOIN queue_votes v ON v.queue_item_id=q.id WHERE q.room_id=? GROUP BY q.id ORDER BY q.pinned DESC,count(v.identity_id) DESC,q.position LIMIT 1", room).Scan(&queueItemID, &mediaID, &start)
+	e := tx.QueryRow("SELECT q.id,q.media_id,q.start_seconds FROM room_queue_items q LEFT JOIN queue_votes v ON v.queue_item_id=q.id AND v.room_id=q.room_id WHERE q.room_id=? GROUP BY q.id ORDER BY q.pinned DESC,count(v.identity_id) DESC,q.position LIMIT 1", room).Scan(&queueItemID, &mediaID, &start)
 	if errors.Is(e, sql.ErrNoRows) {
 		return "", setCurrentMedia(tx, room, actor, "", 0)
 	}

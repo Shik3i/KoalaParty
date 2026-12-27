@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
 
   interface ActiveRoom {
     roomId: string;
@@ -452,17 +452,28 @@
   .tabs button {
     background: none;
     border: none;
+    border-radius: 0;
     border-bottom: 3px solid transparent;
     padding: 0.75rem 1.25rem;
     font-size: 1rem;
     font-weight: 600;
     color: var(--text-secondary);
+    box-shadow: none;
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.2s ease;
+    transition:
+      color 160ms ease,
+      background-color 160ms ease,
+      border-color 160ms ease;
   }
   .tabs button:hover {
     color: var(--text-primary);
+    background: var(--surface-hover);
+    transform: none;
+    box-shadow: none;
+  }
+  .tabs button:not(:disabled):active {
+    transform: none;
   }
   .tabs button.active {
     color: var(--accent-primary);
@@ -507,6 +518,7 @@
     display: flex;
     align-items: start;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 1rem;
     margin-bottom: 1rem;
   }
@@ -625,8 +637,8 @@
   }
   .error-alert {
     background: var(--surface-panel);
-    border: 1px solid var(--warning);
-    color: var(--warning);
+    border: 1px solid var(--danger);
+    color: var(--danger);
   }
   .success-alert {
     background: var(--surface-panel);

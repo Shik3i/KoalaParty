@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"fmt"
@@ -169,7 +170,8 @@ func Run() error {
 	mux.HandleFunc("POST /api/rooms/{roomId}/commands", commandLimiter.wrap(a.requireAuth(a.roomCommand)))
 	mux.HandleFunc("GET /api/rooms/{roomId}/ws", a.requireAuth(a.websocket))
 	mux.HandleFunc("POST /api/rooms/{roomId}/reports", reportLimiter.wrap(a.requireAuth(a.report)))
-	mux.HandleFunc("GET /api/discover", a.discover)
+	discoverLimiter := newRateLimiter(60, time.Minute, a.trustedProxies)
+	mux.HandleFunc("GET /api/discover", discoverLimiter.wrap(a.discover))
 	slugLimiter := newRateLimiter(60, time.Minute, a.trustedProxies)
 	mux.HandleFunc("GET /api/room-links/{slug}", slugLimiter.wrap(a.roomBySlug))
 	mux.HandleFunc("GET /api/rooms/{roomId}/bans", a.requireAuth(a.roomBans))
@@ -191,7 +193,7 @@ func Run() error {
 	maintenanceCtx, cancelMaintenance := context.WithCancel(context.Background())
 	defer cancelMaintenance()
 	go a.maintenanceLoop(maintenanceCtx)
-	handler := requestLogging(logger, metrics, securityHeaders(mux, contentSecurityPolicy(webRoot)))
+	handler := requestLogging(logger, metrics, securityHeaders(mux, contentSecurityPolicy(webRoot), cfg.cookieSecure))
 	srv := &http.Server{Addr: cfg.addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
@@ -270,6 +272,7 @@ func staticName(urlPath string) (string, bool) {
 func spaHandler(root, publicOrigin string) http.Handler {
 	files := http.FileServer(http.Dir(root))
 	site := os.DirFS(root)
+	cachedIndex, indexErr := os.ReadFile(filepath.Join(root, "index.html"))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			problem(w, 404, "not_found", "API route was not found.")
@@ -292,6 +295,11 @@ func spaHandler(root, publicOrigin string) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		if indexErr == nil {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(renderIndex(cachedIndex, r.URL.Path, publicOrigin))
+			return
+		}
 		if body, e := os.ReadFile(filepath.Join(root, "index.html")); e == nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(renderIndex(body, r.URL.Path, publicOrigin))
@@ -315,12 +323,16 @@ func contentSecurityPolicy(root string) string {
 	}
 	return "default-src 'self'; script-src " + scriptSrc + "; frame-src https://www.youtube-nocookie.com; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 }
-func securityHeaders(next http.Handler, csp string) http.Handler {
+func securityHeaders(next http.Handler, csp string, hsts bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Permissions-Policy", `camera=(), microphone=(), geolocation=(), payment=(), usb=(), autoplay=(self "https://www.youtube-nocookie.com")`)
 		w.Header().Set("Content-Security-Policy", csp)
+		if hsts {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -332,7 +344,7 @@ func (a *application) requireAdmin(next func(http.ResponseWriter, *http.Request,
 			problem(w, 401, "authentication_required", "Establish an identity first.")
 			return
 		}
-		if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-CSRF-Token") != p.CSRF {
+		if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(p.CSRF)) != 1 {
 			problem(w, 403, "csrf_failed", "CSRF token is missing or invalid.")
 			return
 		}

@@ -29,6 +29,7 @@ Thumbs.db
 .agents/
 .claude/
 .codex/
+.codeql-scan/
 
 # Logs
 npm-debug.log*

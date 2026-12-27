@@ -1,25 +1,23 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
-  import {
-    ArrowBendDownRight,
-    ArrowCounterClockwise,
-    CaretDown,
-    CaretUp,
-    Copy,
-    DotsSixVertical,
-    DotsThreeVertical,
-    DownloadSimple,
-    FloppyDisk,
-    FolderOpen,
-    Play,
-    Repeat,
-    Shuffle,
-    ThumbsUp,
-    Trash,
-    X,
-  } from 'phosphor-svelte';
-  import { api } from '$lib/api';
-  import { errorText, t } from '$lib/i18n';
+  import ArrowBendDownRight from 'phosphor-svelte/lib/ArrowBendDownRight';
+  import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
+  import CaretDown from 'phosphor-svelte/lib/CaretDown';
+  import CaretUp from 'phosphor-svelte/lib/CaretUp';
+  import Copy from 'phosphor-svelte/lib/Copy';
+  import DotsSixVertical from 'phosphor-svelte/lib/DotsSixVertical';
+  import DotsThreeVertical from 'phosphor-svelte/lib/DotsThreeVertical';
+  import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
+  import FloppyDisk from 'phosphor-svelte/lib/FloppyDisk';
+  import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
+  import Play from 'phosphor-svelte/lib/Play';
+  import Repeat from 'phosphor-svelte/lib/Repeat';
+  import Shuffle from 'phosphor-svelte/lib/Shuffle';
+  import ThumbsUp from 'phosphor-svelte/lib/ThumbsUp';
+  import Trash from 'phosphor-svelte/lib/Trash';
+  import X from 'phosphor-svelte/lib/X';
+  import { api } from '#lib/api';
+  import { errorText, t } from '#lib/i18n';
   import {
     filterQueue,
     formatDuration,
@@ -27,7 +25,7 @@
     type QueueItem,
     type Snapshot,
     type VideoRequest,
-  } from '$lib/room';
+  } from '#lib/room';
   import { anchoredMenu, closeMenu } from './actions';
   import Dialog from './Dialog.svelte';
 
@@ -134,7 +132,7 @@
     a.href = url;
     a.download = `${(room.label || 'koalaparty').replace(/[^a-zA-Z0-9_-]/g, '_')}_playlist.txt`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     onNotice($t('queue.downloaded'), 'success');
   }
 
@@ -404,7 +402,10 @@
     color: var(--text-muted);
     letter-spacing: normal;
   }
-  .queue-tools .active,
+  .queue-tools .active {
+    background: var(--accent-muted);
+    color: var(--accent-primary);
+  }
   .next-badge {
     display: inline-block;
     margin-right: 6px;
@@ -440,18 +441,18 @@
     display: flex;
     align-items: center;
     gap: 0.55rem;
-    padding: 0.6rem 0.8rem;
-    border-top: 1px solid var(--border-subtle);
-    transition: background 0.18s ease;
+    padding: 0.55rem 0.78rem;
+    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
+    transition: background-color 150ms ease;
   }
   .queue li:hover {
     background: var(--surface-hover);
   }
   .queue img {
-    width: 72px;
+    width: 68px;
     aspect-ratio: 16/9;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: var(--radius-xs);
     flex: 0 0 auto;
   }
   .queue li > div {
@@ -460,12 +461,13 @@
   }
   .queue b {
     display: -webkit-box;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
+    font-weight: 620;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    line-height: 1.3;
+    line-height: 1.32;
   }
   .queue small {
     display: block;
@@ -478,14 +480,34 @@
   .vote {
     display: inline-flex;
     gap: 0.25rem;
-    padding: 0.35rem 0.5rem;
+    padding: 0.3rem 0.48rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
   }
   .handle {
     color: var(--text-muted);
+    opacity: 0.45;
     cursor: grab;
+    transition: opacity 140ms ease;
+  }
+  .queue li:hover .handle {
+    opacity: 0.9;
+  }
+  .icon,
+  .item-menu summary {
+    opacity: 0.55;
+    transition:
+      opacity 140ms ease,
+      background-color 140ms ease;
+  }
+  .queue li:hover .icon,
+  .queue li:hover .item-menu summary,
+  .queue li:focus-within .icon,
+  .queue li:focus-within .item-menu summary {
+    opacity: 1;
   }
   .icon {
-    font-size: 1.3rem;
+    font-size: 1.2rem;
     padding: 0.3rem;
   }
   .history {

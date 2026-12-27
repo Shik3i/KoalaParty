@@ -112,6 +112,10 @@ func (a *application) roomBans(w http.ResponseWriter, r *http.Request, p princip
 		}
 		out = append(out, map[string]string{"identityId": identityID, "displayName": name, "createdAt": createdAt})
 	}
+	if err = rows.Err(); err != nil {
+		problem(w, 500, "database_error", "Could not load bans.")
+		return
+	}
 	writeJSON(w, 200, out)
 }
 
@@ -153,6 +157,10 @@ func (a *application) savedQueues(w http.ResponseWriter, r *http.Request, p prin
 			return
 		}
 		out = append(out, q)
+	}
+	if err = rows.Err(); err != nil {
+		problem(w, 500, "database_error", "Could not load saved queues.")
+		return
 	}
 	writeJSON(w, 200, out)
 }

@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fly } from 'svelte/transition';
-  import { X, FilmSlate, Confetti, Crown } from 'phosphor-svelte';
-  import { api } from '$lib/api';
-  import { errorText, t } from '$lib/i18n';
-  import { participantNameParts, type Member, type Snapshot } from '$lib/room';
-  import { ambilight, updateAmbilight, AMBILIGHT_MODES } from '$lib/ambilight';
-  import { chatBubblesEnabled, setChatBubbles, suppressCaptionsEnabled, setSuppressCaptions } from '$lib/preferences';
+  import X from 'phosphor-svelte/lib/X';
+  import FilmSlate from 'phosphor-svelte/lib/FilmSlate';
+  import Confetti from 'phosphor-svelte/lib/Confetti';
+  import Crown from 'phosphor-svelte/lib/Crown';
+  import { api } from '#lib/api';
+  import { errorText, t } from '#lib/i18n';
+  import { participantNameParts, type Member, type Snapshot } from '#lib/room';
+  import { ambilight, updateAmbilight, AMBILIGHT_MODES } from '#lib/ambilight';
+  import { chatBubblesEnabled, setChatBubbles, suppressCaptionsEnabled, setSuppressCaptions } from '#lib/preferences';
 
   type Command = (type: string, payload?: Record<string, unknown>) => Promise<boolean>;
   let {
@@ -369,34 +372,41 @@
 
 <style>
   .settings {
-    padding: 1rem;
-    margin-bottom: 1rem;
+    padding: 1.05rem;
+    margin-bottom: 0.9rem;
+    border-radius: var(--radius-md);
   }
   .settings-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.75rem;
   }
   h2 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1rem;
+    font-weight: 720;
   }
   h3 {
-    margin: 0 0 0.5rem;
-    font-size: 0.98rem;
+    margin: 0 0 0.4rem;
+    font-size: 0.84rem;
+    font-weight: 720;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
   }
   .settings-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 0.75rem;
   }
   .settings-grid > div {
-    padding: 1rem;
-    border: 1px solid var(--border-subtle);
+    padding: 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
     border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--surface-elevated) 50%, transparent);
     display: grid;
-    gap: 0.5rem;
+    gap: 0.55rem;
     align-content: start;
   }
   .settings-grid > .wide {
@@ -405,7 +415,7 @@
   .modes {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.6rem;
+    gap: 0.55rem;
   }
   .mode {
     display: grid;
@@ -416,11 +426,11 @@
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
     box-shadow: none;
-    padding: 0.8rem;
+    padding: 0.75rem;
   }
   .mode small {
     color: var(--text-muted);
-    font-weight: 550;
+    font-weight: 520;
     line-height: 1.35;
   }
   .mode.active {
@@ -431,28 +441,71 @@
     color: var(--accent-primary);
   }
   .small {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     margin: 0;
   }
   p {
     margin: 0;
   }
+  /* Minimalist spring toggle switches */
   .toggle {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.65rem;
     cursor: pointer;
+    font-weight: 600;
+    color: var(--text-primary);
   }
-  .toggle input {
-    width: auto;
+  .toggle input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    width: 2.3rem;
+    height: 1.3rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-hover);
+    padding: 0;
     margin: 0;
     flex: 0 0 auto;
+    cursor: pointer;
+    transition:
+      background-color 200ms ease,
+      border-color 200ms ease;
+  }
+  .toggle input[type='checkbox']::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.3rem - 6px);
+    height: calc(1.3rem - 6px);
+    border-radius: 50%;
+    background: var(--surface-elevated);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: transform 240ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  }
+  .toggle input[type='checkbox']:checked {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+  }
+  .toggle input[type='checkbox']:checked::after {
+    transform: translateX(1rem);
+    background: var(--surface-page);
   }
   .inline-form {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: 0.6rem;
+  }
+  .inline-form label {
+    min-width: 0;
+  }
+  @media (max-width: 480px) {
+    .inline-form {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .list {
     list-style: none;

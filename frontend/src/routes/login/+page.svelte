@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorText, t } from '$lib/i18n';
+  import { errorText, t } from '#lib/i18n';
   let username = '';
   let password = '';
   let error = '';
@@ -53,6 +53,7 @@
 <style>
   .auth {
     max-width: 430px;
+    width: calc(100% - 2rem);
     margin: 5rem auto;
     padding: 2rem;
   }

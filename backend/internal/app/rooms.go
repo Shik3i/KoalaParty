@@ -25,10 +25,11 @@ const (
 )
 
 type media struct {
-	ID         string `json:"id"`
-	ProviderID string `json:"providerId"`
-	Title      string `json:"title"`
-	Thumbnail  string `json:"thumbnail"`
+	ID         string  `json:"id"`
+	ProviderID string  `json:"providerId"`
+	Title      string  `json:"title"`
+	Thumbnail  string  `json:"thumbnail"`
+	Duration   float64 `json:"duration,omitempty"`
 }
 type queueItem struct {
 	ID       string  `json:"id"`
@@ -403,14 +404,14 @@ func (a *application) snapshot(ctx context.Context, id, me string) (snapshot, er
 		return s, e
 	}
 	permissionRows.Close()
-	q, e := tx.QueryContext(ctx, `SELECT q.id,q.position,m.id,m.provider_media_id,coalesce(m.title,''),coalesce(m.thumbnail_url,''),count(v.identity_id),coalesce(group_concat(v.identity_id, char(31)),''),coalesce(ai.display_name,''),q.start_seconds,q.pinned FROM room_queue_items q JOIN media_items m ON m.id=q.media_id LEFT JOIN identities ai ON ai.id=q.added_by_identity_id LEFT JOIN queue_votes v ON v.queue_item_id=q.id AND v.room_id=q.room_id WHERE q.room_id=? GROUP BY q.id ORDER BY q.pinned DESC,count(v.identity_id) DESC,q.position`, id)
+	q, e := tx.QueryContext(ctx, `SELECT q.id,q.position,m.id,m.provider_media_id,coalesce(m.title,''),coalesce(m.thumbnail_url,''),coalesce(m.duration_seconds,0),count(v.identity_id),coalesce(group_concat(v.identity_id, char(31)),''),coalesce(ai.display_name,''),q.start_seconds,q.pinned FROM room_queue_items q JOIN media_items m ON m.id=q.media_id LEFT JOIN identities ai ON ai.id=q.added_by_identity_id LEFT JOIN queue_votes v ON v.queue_item_id=q.id AND v.room_id=q.room_id WHERE q.room_id=? GROUP BY q.id ORDER BY q.pinned DESC,count(v.identity_id) DESC,q.position`, id)
 	if e != nil {
 		return s, e
 	}
 	for q.Next() {
 		var x queueItem
 		var voterIDs string
-		if e = q.Scan(&x.ID, &x.Position, &x.Media.ID, &x.Media.ProviderID, &x.Media.Title, &x.Media.Thumbnail, &x.Votes, &voterIDs, &x.AddedBy, &x.Start, &x.Next); e != nil {
+		if e = q.Scan(&x.ID, &x.Position, &x.Media.ID, &x.Media.ProviderID, &x.Media.Title, &x.Media.Thumbnail, &x.Media.Duration, &x.Votes, &voterIDs, &x.AddedBy, &x.Start, &x.Next); e != nil {
 			q.Close()
 			return s, e
 		}
@@ -471,6 +472,10 @@ func (a *application) snapshot(ctx context.Context, id, me string) (snapshot, er
 				return s, e
 			}
 			s.Playback.skipVoters = append(s.Playback.skipVoters, voter)
+		}
+		if err := voterRows.Err(); err != nil {
+			voterRows.Close()
+			return s, err
 		}
 		voterRows.Close()
 		s.Playback.SkipVotes = len(s.Playback.skipVoters)

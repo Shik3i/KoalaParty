@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { errorText, locale, t } from '$lib/i18n';
+  import { errorText, locale, t } from '#lib/i18n';
   import { onMount } from 'svelte';
-  import { api, establish, type Principal } from '$lib/api';
+  import { api, establish, type Principal } from '#lib/api';
 
   type Session = { id: string; createdAt: string; expiresAt: string; current: boolean };
   let me: Principal | null = null;
@@ -283,6 +283,7 @@
   .card {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 1rem;
   }
   .avatar {

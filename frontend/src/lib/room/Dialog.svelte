@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { fade, scale } from 'svelte/transition';
-  import { X } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
+  import X from 'phosphor-svelte/lib/X';
+  import { t } from '#lib/i18n';
   import { focusTrap } from './actions';
 
   // Modal shell shared by room dialogs: scrim, focus trap, Escape to close.

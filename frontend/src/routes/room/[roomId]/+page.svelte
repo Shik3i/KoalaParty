@@ -3,31 +3,31 @@
   import { fly, fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { page } from '$app/state';
-  import { api, establish, websocketURL, ApiError } from '$lib/api';
-  import { randomUUID, updateDisplayName } from '$lib/identity';
-  import { rememberRoom } from '$lib/recentRooms';
-  import { errorText, t } from '$lib/i18n';
-  import YouTubePlayer from '$lib/YouTubePlayer.svelte';
-  import AddBar from '$lib/room/AddBar.svelte';
-  import ChatPanel from '$lib/room/ChatPanel.svelte';
-  import SocialToasts, { type SocialToast } from '$lib/room/SocialToasts.svelte';
-  import RoomHeader from '$lib/room/RoomHeader.svelte';
-  import SettingsPanel from '$lib/room/SettingsPanel.svelte';
-  import QueuePanel from '$lib/room/QueuePanel.svelte';
-  import PeoplePanel from '$lib/room/PeoplePanel.svelte';
-  import ActivityPanel from '$lib/room/ActivityPanel.svelte';
-  import PlayerBar from '$lib/room/PlayerBar.svelte';
-  import SkipOverlay from '$lib/room/SkipOverlay.svelte';
-  import InviteDialog from '$lib/room/InviteDialog.svelte';
-  import Ambilight from '$lib/room/Ambilight.svelte';
-  import ShortcutsDialog from '$lib/room/ShortcutsDialog.svelte';
-  import { toggleMute } from '$lib/volume';
-  import { chatBubblesEnabled } from '$lib/preferences';
-  import { sleepTimer, clearSleepTimer } from '$lib/sleepTimer';
-  import RecapDialog, { type RecapStats } from '$lib/room/RecapDialog.svelte';
-  import Dialog from '$lib/room/Dialog.svelte';
-  import '$lib/room/room.css';
-  import { anchorTime, measureClockOffset } from '$lib/clock';
+  import { api, establish, websocketURL, ApiError } from '#lib/api';
+  import { randomUUID, updateDisplayName } from '#lib/identity';
+  import { rememberRoom } from '#lib/recentRooms';
+  import { errorText, t } from '#lib/i18n';
+  import YouTubePlayer from '#lib/YouTubePlayer.svelte';
+  import AddBar from '#lib/room/AddBar.svelte';
+  import ChatPanel from '#lib/room/ChatPanel.svelte';
+  import SocialToasts, { type SocialToast } from '#lib/room/SocialToasts.svelte';
+  import RoomHeader from '#lib/room/RoomHeader.svelte';
+  import SettingsPanel from '#lib/room/SettingsPanel.svelte';
+  import QueuePanel from '#lib/room/QueuePanel.svelte';
+  import PeoplePanel from '#lib/room/PeoplePanel.svelte';
+  import ActivityPanel from '#lib/room/ActivityPanel.svelte';
+  import PlayerBar from '#lib/room/PlayerBar.svelte';
+  import SkipOverlay from '#lib/room/SkipOverlay.svelte';
+  import InviteDialog from '#lib/room/InviteDialog.svelte';
+  import Ambilight from '#lib/room/Ambilight.svelte';
+  import ShortcutsDialog from '#lib/room/ShortcutsDialog.svelte';
+  import { toggleMute } from '#lib/volume';
+  import { chatBubblesEnabled } from '#lib/preferences';
+  import { sleepTimer, clearSleepTimer } from '#lib/sleepTimer';
+  import RecapDialog, { type RecapStats } from '#lib/room/RecapDialog.svelte';
+  import Dialog from '#lib/room/Dialog.svelte';
+  import '#lib/room/room.css';
+  import { anchorTime, measureClockOffset } from '#lib/clock';
   import {
     automaticEndDelay,
     mergeEvents,
@@ -50,10 +50,17 @@
     type Snapshot,
     type SponsorSegment,
     type VideoRequest,
-  } from '$lib/room';
-  import { shouldReanchorPlayback } from '$lib/playerSync';
-  import { formatDiagnosticEvents, type DiagnosticEvent } from '$lib/diagnostics';
-  import { CalendarPlus, BellRinging, CheckCircle, Info, Play, ShareNetwork, WarningCircle, X } from 'phosphor-svelte';
+  } from '#lib/room';
+  import { shouldReanchorPlayback } from '#lib/playerSync';
+  import { formatDiagnosticEvents, type DiagnosticEvent } from '#lib/diagnostics';
+  import CalendarPlus from 'phosphor-svelte/lib/CalendarPlus';
+  import BellRinging from 'phosphor-svelte/lib/BellRinging';
+  import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
+  import Info from 'phosphor-svelte/lib/Info';
+  import Play from 'phosphor-svelte/lib/Play';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
+  import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
+  import X from 'phosphor-svelte/lib/X';
 
   const roomId = (page.params.roomId ?? '').toUpperCase();
   const ERROR_MS = 6000;
@@ -418,7 +425,7 @@
     // keeping an empty black screen.
     if (!next.playback.media && (pseudoFullscreen || (playerWrap && fullscreenElement() === playerWrap)))
       void exitFullscreen();
-    else seenEvents = Object.fromEntries(next.events.map((event) => [event.id, true as const]));
+    seenEvents = Object.fromEntries(next.events.map((event) => [event.id, true as const]));
     if (heat.mediaId && heat.mediaId !== mediaId) heat = { mediaId: '', buckets: {} };
     room = next;
     // The server stops its clock at a video's end. A snapshot sitting there
@@ -563,7 +570,7 @@
     link.href = url;
     link.download = `koalaparty-${roomId.toLowerCase()}-diagnostics.txt`;
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showNotice($t('notice.diagnosticsDownloaded'), 2600, 'success');
   }
   function syncNow() {
@@ -615,11 +622,19 @@
   // (stale races are harmless — the winner's snapshot syncs the rest) and surface a
   // brief, attributed notice at the point of use, as the SponsorBlock licence requires.
   function skipSponsor(segment: SponsorSegment) {
+    const sentRevision = room?.playback.revision;
     void command(
       'player.sponsor_skip',
       { start: segment.start, end: segment.end },
       { silentStale: true, bypassPending: true, quiet: true },
-    );
+    ).then((ok) => {
+      // If the server rejected the skip AND no newer playback snapshot arrived
+      // (meaning nobody else won the race), pull back to the server's clock
+      // instead of drifting silently ahead until hard-drift correction loops.
+      if (!ok && sentRevision !== undefined && room?.playback.revision === sentRevision) {
+        syncRequest += 1;
+      }
+    });
     showNotice(
       $t('notice.sponsorSkipped', { segment: SPONSOR_CATEGORY_LABELS[segment.category] ?? 'Segment' }),
       2200,
@@ -944,7 +959,17 @@
         event.preventDefault();
         void togglePlay();
       } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && media && can('playback.seek')) {
-        if (onControl && event.target instanceof HTMLElement && event.target.getAttribute('role') === 'tab') return;
+        if (event.target instanceof HTMLElement) {
+          const role = event.target.getAttribute('role');
+          if (
+            (onControl && role === 'tab') ||
+            role === 'slider' ||
+            role === 'radiogroup' ||
+            event.target.closest('[role="radiogroup"], [role="slider"]')
+          ) {
+            return;
+          }
+        }
         event.preventDefault();
         const delta = event.key === 'ArrowLeft' ? -5 : 5;
         void command('player.seek', { position: Math.max(0, livePosition() + delta) });
@@ -1118,8 +1143,15 @@
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('resume', onResume);
+      clearSleepTimer();
       if ('mediaSession' in navigator) {
-        for (const action of mediaActions) navigator.mediaSession.setActionHandler(action, null);
+        for (const action of mediaActions) {
+          try {
+            navigator.mediaSession.setActionHandler(action, null);
+          } catch {
+            /* action unsupported */
+          }
+        }
         navigator.mediaSession.metadata = null;
         navigator.mediaSession.playbackState = 'none';
       }
@@ -1574,7 +1606,7 @@
     link.href = url;
     link.download = 'koalaparty.ics';
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   // A browser reminder while this tab stays open; the calendar entry covers the rest.
   async function remindMe() {
@@ -1883,7 +1915,7 @@
                     <img src={nextUpItem.media.thumbnail} alt="" class="next-up-thumb" />
                   {/if}
                   <span class="next-up-title" title={nextUpItem.media.title}>{nextUpItem.media.title}</span>
-                  {#if caps['playback.skip']}
+                  {#if caps['queue.skip']}
                     <button class="next-up-play-btn" onclick={() => command('queue.skip', {}, { silentStale: true })}>
                       {$t('room.playNextNow')}
                     </button>
@@ -2220,7 +2252,7 @@
     position: relative;
     z-index: 2;
     border-radius: var(--radius-md);
-    box-shadow: 0 22px 48px rgba(3, 12, 8, 0.28);
+    box-shadow: 0 12px 34px rgba(3, 12, 8, 0.22);
   }
   .player-wrap.fullscreen {
     border-radius: 0;
@@ -2520,18 +2552,23 @@
     z-index: 6;
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem 0.45rem;
-    background: rgba(10, 16, 12, 0.72);
+    gap: 0.2rem;
+    padding: 0.22rem 0.4rem;
+    background: rgba(10, 16, 12, 0.62);
     backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 9999px;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(4px);
+    transform: translateY(6px) scale(0.96);
     transition:
-      opacity 0.2s ease,
-      transform 0.2s ease;
+      opacity 180ms ease,
+      transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+  }
+  @media (hover: none) {
+    .video-quick-reactions {
+      display: none;
+    }
   }
   .player-wrap:hover .video-quick-reactions,
   .video-quick-reactions:focus-within {
@@ -2637,11 +2674,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    padding: 0.2rem 0.15rem 0;
   }
   .now-text {
     min-width: 0;
     display: grid;
-    gap: 0.1rem;
+    gap: 0.15rem;
   }
   .now-title {
     margin: 0;
@@ -2649,13 +2687,16 @@
     min-width: 0;
   }
   .now-title small {
-    font-size: 0.68rem;
+    font-size: 0.65rem;
+    font-weight: 700;
     color: var(--text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
   }
   .now-title b {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
+    font-weight: 720;
+    letter-spacing: -0.015em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2674,7 +2715,8 @@
     color: var(--warning);
   }
   .player-note {
-    font-size: 0.68rem;
+    font-size: 0.67rem;
+    opacity: 0.72;
   }
   .player-note a {
     color: inherit;
@@ -2684,15 +2726,19 @@
     align-items: center;
     gap: 0.05rem;
     flex: 0 0 auto;
+    padding: 0.2rem 0.35rem;
+    border-radius: 999px;
+    background: var(--surface-panel);
+    border: 1px solid var(--border-subtle);
   }
   .reaction-bar button {
-    font-size: 1.1rem;
-    padding: 0.3rem 0.35rem;
+    font-size: 1.05rem;
+    padding: 0.26rem 0.32rem;
     border-radius: 999px;
-    transition: transform 0.15s ease;
+    transition: transform 200ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   }
   .reaction-bar button:hover {
-    transform: scale(1.22);
+    transform: scale(1.26) translateY(-2px);
     background: var(--surface-hover);
   }
   /* Side column -------------------------------------------------------------- */
@@ -2734,31 +2780,51 @@
     padding: 0.45rem 0.7rem;
   }
   .side-add {
-    padding: 0.8rem;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.7rem 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent);
   }
   .side-tabs {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.2rem;
-    padding: 0.35rem;
+    gap: 0;
+    padding: 0 0.45rem;
     border-bottom: 1px solid var(--border-subtle);
   }
   .side-tabs button {
+    position: relative;
     background: transparent;
-    color: var(--text-secondary);
-    padding: 0.5rem 0.2rem;
-    font-size: 0.82rem;
+    color: var(--text-muted);
+    padding: 0.62rem 0.2rem;
+    font-size: 0.8rem;
+    font-weight: 620;
+    border-radius: 0;
     box-shadow: none;
-    gap: 0.3rem;
+    gap: 0.28rem;
+  }
+  .side-tabs button::after {
+    content: '';
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--accent-primary);
+    transform: scaleX(0);
+    transition: transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   }
   .side-tabs button:hover {
     transform: none;
-    background: var(--surface-hover);
+    background: transparent;
+    color: var(--text-primary);
   }
   .side-tabs button.active {
-    background: var(--accent-muted);
+    background: transparent;
     color: var(--text-primary);
+    font-weight: 700;
+  }
+  .side-tabs button.active::after {
+    transform: scaleX(1);
   }
   .side-tabs span {
     font-size: 0.68rem;
@@ -2769,7 +2835,8 @@
     color: var(--surface-page);
     background: var(--accent-primary);
     border-radius: 999px;
-    padding: 0.05rem 0.4rem;
+    padding: 0.04rem 0.38rem;
+    animation: kp-icon-pop 340ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   }
   .room-panel {
     flex: 1;

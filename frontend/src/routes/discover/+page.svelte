@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorText, t } from '$lib/i18n';
+  import { errorText, t } from '#lib/i18n';
   import { onMount } from 'svelte';
   type Room = { id: string; label: string; title: string; thumbnail: string; status: string; participants: number };
   let rooms: Room[] = [];

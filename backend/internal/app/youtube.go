@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // youtubeTitleClient performs the best-effort oEmbed metadata lookup. Titles are
@@ -20,15 +21,26 @@ var youtubeTitleClient = &http.Client{Timeout: 4 * time.Second}
 // any network lookup: the caller's title, or a stable placeholder. It never
 // blocks, so adding a video is always instant even when the server cannot reach
 // YouTube. The real title is filled in afterwards by enrichTitle.
+func truncateRunes(s string, max int) string {
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	count := 0
+	for i := range s {
+		if count == max {
+			return strings.TrimSpace(s[:i])
+		}
+		count++
+	}
+	return s
+}
+
 func fallbackTitle(clientTitle, videoID string) string {
 	title := strings.TrimSpace(clientTitle)
 	if title == "" {
 		title = "YouTube video " + videoID
 	}
-	if len(title) > 200 {
-		title = strings.TrimSpace(title[:200])
-	}
-	return title
+	return truncateRunes(title, 200)
 }
 
 // titleLookupBatch bounds parallel oEmbed requests and how many titles are
@@ -85,9 +97,7 @@ func (a *application) enrichTitles(videoIDs []string) {
 			if title == "" {
 				continue
 			}
-			if len(title) > 200 {
-				title = strings.TrimSpace(title[:200])
-			}
+			title = truncateRunes(title, 200)
 			mediaID := "YT" + videoID
 			res, err := a.db.Exec("UPDATE media_items SET title=? WHERE id=? AND title<>?", title, mediaID, title)
 			if err != nil {

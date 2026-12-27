@@ -45,18 +45,26 @@ func randomToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 func tokenHash(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
-func hashSecret(secret string) (string, error) {
-	if len(secret) < 32 || len(secret) > 256 {
-		return "", errors.New("secret must be 32 to 256 characters")
-	}
+
+// Bounded semaphore prevents concurrent Argon2id calls (64 MiB each) from exhausting memory.
+var argon2Sem = make(chan struct{}, 4)
+
+func argon2IDKey(secret, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+	argon2Sem <- struct{}{}
+	defer func() { <-argon2Sem }()
+	return argon2.IDKey(secret, salt, time, memory, threads, keyLen)
+}
+
+func hashArgon2(secret string, time uint32) (string, error) {
 	salt := make([]byte, 16)
 	if _, e := rand.Read(salt); e != nil {
 		return "", e
 	}
-	h := argon2.IDKey([]byte(secret), salt, 1, 64*1024, 4, 32)
-	return fmt.Sprintf("$argon2id$v=19$m=65536,t=1,p=4$%s$%s", base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(h)), nil
+	h := argon2IDKey([]byte(secret), salt, time, 64*1024, 4, 32)
+	return fmt.Sprintf("$argon2id$v=19$m=65536,t=%d,p=4$%s$%s", time, base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(h)), nil
 }
-func verifySecret(encoded, secret string) bool {
+
+func verifyArgon2(encoded, secret string) bool {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != "v=19" {
 		return false
@@ -74,9 +82,17 @@ func verifySecret(encoded, secret string) bool {
 	if e != nil {
 		return false
 	}
-	actual := argon2.IDKey([]byte(secret), salt, t, m, p, uint32(len(expected)))
+	actual := argon2IDKey([]byte(secret), salt, t, m, p, uint32(len(expected)))
 	return subtle.ConstantTimeCompare(actual, expected) == 1
 }
+
+func hashSecret(secret string) (string, error) {
+	if len(secret) < 32 || len(secret) > 256 {
+		return "", errors.New("secret must be 32 to 256 characters")
+	}
+	return hashArgon2(secret, 1)
+}
+func verifySecret(encoded, secret string) bool { return verifyArgon2(encoded, secret) }
 
 func (a *application) exchangeIdentity(w http.ResponseWriter, r *http.Request) {
 	var in identityRequest
@@ -201,7 +217,7 @@ func (a *application) requireAuth(next func(http.ResponseWriter, *http.Request, 
 			problem(w, 401, "authentication_required", "Establish an identity first.")
 			return
 		}
-		if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-CSRF-Token") != p.CSRF {
+		if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(p.CSRF)) != 1 {
 			problem(w, 403, "csrf_failed", "CSRF token is missing or invalid.")
 			return
 		}

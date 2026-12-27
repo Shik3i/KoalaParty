@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { errorText, t, type MessageKey } from '$lib/i18n';
+  import { errorText, t, type MessageKey } from '#lib/i18n';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
   type Friend = { username: string; status: string; direction: string };
   let list: Friend[] = [];
   let username = '';

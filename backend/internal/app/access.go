@@ -71,6 +71,10 @@ func (a *application) refreshFriendRoomAccess(ctx context.Context, first, second
 			rooms = append(rooms, room)
 		}
 	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return
+	}
 	rows.Close()
 	for _, room := range rooms {
 		a.refreshRoomAccess(ctx, room)

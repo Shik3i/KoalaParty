@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { locale, t } from '$lib/i18n';
-  import { formatActivity, type Activity } from '$lib/room';
+  import { locale, t } from '#lib/i18n';
+  import { formatActivity, type Activity } from '#lib/room';
 
   let { events }: { events: Activity[] } = $props();
   const recent = $derived([...events].reverse());

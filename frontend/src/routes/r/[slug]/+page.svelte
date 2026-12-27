@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { t } from '$lib/i18n';
+  import { t } from '#lib/i18n';
 
   // Short room links (/r/movie-night) resolve to the room and replace the URL.
   let missing = $state(false);

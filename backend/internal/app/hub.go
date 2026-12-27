@@ -297,6 +297,10 @@ func (h *hub) disconnectSessions(sessionHashes []string) {
 const broadcastEvents = 30
 
 func (h *hub) broadcast(room string, s snapshot) {
+	h.broadcastExcept(room, s, nil)
+}
+
+func (h *hub) broadcastExcept(room string, s snapshot, skip *client) {
 	if len(s.Events) > broadcastEvents {
 		s.Events = s.Events[len(s.Events)-broadcastEvents:]
 		s.EventsPartial = true
@@ -304,7 +308,9 @@ func (h *hub) broadcast(room string, s snapshot) {
 	h.mu.RLock()
 	clients := make([]*client, 0, len(h.rooms[room]))
 	for c := range h.rooms[room] {
-		clients = append(clients, c)
+		if c != skip {
+			clients = append(clients, c)
+		}
 	}
 	h.mu.RUnlock()
 	for _, c := range clients {
@@ -403,7 +409,7 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 	}
 	// The newcomer needs the full activity list; everyone else only the news.
 	c.enqueue(map[string]any{"type": "snapshot", "payload": s.forIdentity(c.identity)})
-	a.hub.broadcast(room, s)
+	a.hub.broadcastExcept(room, s, c)
 	expiryTimer := time.AfterFunc(max(time.Until(p.SessionExpires), 0), func() {
 		c.shutdown()
 	})
@@ -424,13 +430,14 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 		lastForIdentity := a.hub.remove(room, c)
 		c.shutdown()
 		if lastForIdentity {
+			cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 5*time.Second)
 			var membership int
-			_ = a.db.QueryRow("SELECT count(*) FROM room_members WHERE room_id=? AND identity_id=?", room, p.IdentityID).Scan(&membership)
+			_ = a.db.QueryRowContext(cleanupCtx, "SELECT count(*) FROM room_members WHERE room_id=? AND identity_id=?", room, p.IdentityID).Scan(&membership)
 			if membership > 0 {
-				tx, txErr := a.db.Begin()
+				tx, txErr := a.db.BeginTx(cleanupCtx, nil)
 				if txErr == nil {
 					if txErr = a.insertEventTx(tx, room, p.IdentityID, "member.left", map[string]any{}); txErr == nil {
-						_, txErr = tx.Exec("UPDATE rooms SET revision=revision+1 WHERE id=?", room)
+						_, txErr = tx.ExecContext(cleanupCtx, "UPDATE rooms SET revision=revision+1 WHERE id=?", room)
 					}
 					if txErr == nil {
 						txErr = tx.Commit()
@@ -442,9 +449,14 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 					a.logger.Warn("recording member departure failed", "room_hash", shortHash(room), "error", txErr.Error())
 				}
 			}
+			cancelCleanup()
 		}
-		if latest, e := a.snapshot(context.Background(), room, p.IdentityID); e == nil {
-			a.hub.broadcast(room, latest)
+		if a.hub.activeRoom(room) {
+			snapCtx, cancelSnap := context.WithTimeout(context.Background(), 5*time.Second)
+			if latest, e := a.snapshot(snapCtx, room, p.IdentityID); e == nil {
+				a.hub.broadcast(room, latest)
+			}
+			cancelSnap()
 		}
 	}()
 	for {

@@ -12,44 +12,35 @@ html {
   font-family: var(--font-sans);
   background: var(--surface-page);
   color: var(--text-primary);
-  scroll-padding-top: 92px;
-  /* Keeps body's own overflow value (otherwise it is moved to the viewport). */
+  scroll-padding-top: 76px;
   overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
   min-height: 100dvh;
-  /* viewport-fit=cover lets the page reach under a landscape notch; keep the
-     content itself inside the safe area. */
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   background:
-    radial-gradient(circle at 88% -8%, var(--accent-muted), transparent 34rem),
-    radial-gradient(circle at -10% 38%, color-mix(in srgb, var(--accent-muted) 55%, transparent), transparent 30rem),
+    radial-gradient(60rem 36rem at 92% -10%, color-mix(in srgb, var(--accent-muted) 42%, transparent), transparent 65%),
     var(--surface-page);
   background-attachment: fixed;
-  /* clip, not hidden: decorative overflow such as the ambilight glow must never
-     widen the page (hidden still counts towards the scroll width and lets mobile
-     Safari pan sideways), and clip creates no scroll container, so sticky works. */
   overflow-x: clip;
 }
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.38;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--border-subtle) 32%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--border-subtle) 32%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: linear-gradient(to bottom, black, transparent 70%);
+:root[data-design='oled'][data-theme='dark'] body {
+  background: var(--surface-page);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-design='oled']:not([data-theme]) body {
+    background: var(--surface-page);
+  }
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button,
@@ -58,21 +49,24 @@ button,
   border-radius: var(--radius-sm);
   background: var(--accent-primary);
   color: var(--surface-page);
-  padding: 0.7rem 1rem;
-  font-weight: 720;
+  padding: 0.58rem 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 660;
+  letter-spacing: -0.005em;
   cursor: pointer;
   text-decoration: none;
   display: inline-flex;
-  gap: 0.45rem;
+  gap: 0.42rem;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent-primary) 12%, transparent);
+  box-shadow: var(--shadow-subtle);
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.2s ease;
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 180ms ease,
+    transform 180ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+    opacity 140ms ease;
 }
 button,
 .button,
@@ -81,7 +75,6 @@ input,
 select,
 textarea,
 summary {
-  /* No grey tap flash and no double-tap-zoom delay on touch screens. */
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
@@ -89,62 +82,125 @@ button:hover,
 .button:hover {
   background: var(--accent-hover);
 }
-button:not(:disabled):not(.ghost):not(.start):hover,
-.button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent-primary) 20%, transparent);
+button:not(:disabled):not(.ghost):not(.start):not(.modal-scrim):hover,
+.button:not(.ghost):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent-primary) 18%, transparent);
 }
-button:not(:disabled):active,
+button:not(:disabled):not(.modal-scrim):active,
 .button:active {
-  transform: translateY(0);
+  transform: scale(0.96);
 }
 button.secondary,
 .button.secondary {
   background: var(--surface-elevated);
   border-color: var(--border-subtle);
   color: var(--text-primary);
-  box-shadow: 0 8px 24px rgba(4, 18, 12, 0.06);
+  box-shadow: none;
+}
+button.secondary:not(:disabled):hover,
+.button.secondary:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+  box-shadow: none;
 }
 button.ghost,
 .button.ghost {
   background: transparent;
+  border-color: transparent;
   color: var(--text-secondary);
+  box-shadow: none;
+}
+button.ghost:not(:disabled):hover,
+.button.ghost:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  box-shadow: none;
 }
 button.danger {
   background: var(--danger);
   color: white;
+  box-shadow: none;
+}
+button.danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--danger) 88%, black);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--danger) 24%, transparent);
 }
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 :focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-input,
-select {
+input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']),
+select,
+textarea {
   width: 100%;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   background: var(--surface-elevated);
-  padding: 0.72rem 0.8rem;
+  padding: 0.62rem 0.78rem;
   transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    background 0.18s ease;
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
 }
-input:hover,
-select:hover {
+input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):focus,
+select:focus,
+textarea:focus {
+  outline: none;
   border-color: var(--accent-primary);
+  box-shadow: var(--focus-ring);
+}
+input[type='range']:not(.scrubber-input) {
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+input[type='range'].scrubber-input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+input[type='color'] {
+  width: 2.6rem;
+  height: 2rem;
+  padding: 2px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
 }
 label {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.35rem;
   color: var(--text-secondary);
-  font-size: 0.9rem;
-  font-weight: 650;
+  font-size: 0.86rem;
+  font-weight: 620;
 }
 a {
   color: var(--accent-primary);
@@ -157,18 +213,16 @@ p {
 }
 h1 {
   letter-spacing: -0.03em;
-  line-height: 1.03;
+  line-height: 1.06;
 }
 h2 {
   letter-spacing: -0.02em;
 }
 .panel {
-  background: color-mix(in srgb, var(--surface-panel) 91%, transparent);
+  background: var(--surface-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 .sr-only {
   position: absolute;
@@ -177,13 +231,13 @@ h2 {
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
 }
 @media (max-width: 700px) {
   #main {
-    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(4.8rem + env(safe-area-inset-bottom));
   }
 }
 .stack {
@@ -205,19 +259,20 @@ h2 {
 .success {
   color: var(--success);
 }
+/* Minimalist scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--border-strong) 70%, transparent) transparent;
+}
 /* Touch screens --------------------------------------------------------- */
 @media (pointer: coarse) {
-  /* iOS zooms into any focused field below 16px and stays zoomed afterwards.
-     Component styles set smaller sizes with higher specificity, hence !important. */
   input,
   textarea,
-  select {
+  select:not(.speed-control) {
     font-size: max(16px, 1em) !important;
   }
 }
 @media (hover: none) {
-  /* A tap leaves :hover applied until the next tap elsewhere; lifted or scaled
-     buttons would then stay stuck in their hover pose. */
   button:hover,
   .button:hover {
     transform: none !important;

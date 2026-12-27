@@ -2,9 +2,12 @@
   import { onDestroy } from 'svelte';
   import { fade } from 'svelte/transition';
   import { renderSVG } from 'uqr';
-  import { Copy, Check, ShareNetwork, Link } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
-  import type { Snapshot } from '$lib/room';
+  import Copy from 'phosphor-svelte/lib/Copy';
+  import Check from 'phosphor-svelte/lib/Check';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
+  import Link from 'phosphor-svelte/lib/Link';
+  import { t } from '#lib/i18n';
+  import type { Snapshot } from '#lib/room';
   import Dialog from './Dialog.svelte';
 
   let {

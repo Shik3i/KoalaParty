@@ -7,12 +7,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/base64"
-	"fmt"
-	"golang.org/x/crypto/argon2"
 )
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,24}$`)
@@ -28,34 +22,9 @@ func hashPassword(password string) (string, error) {
 	if len(password) < 10 || len(password) > 128 {
 		return "", errors.New("password must be 10 to 128 characters")
 	}
-	salt := make([]byte, 16)
-	if _, e := rand.Read(salt); e != nil {
-		return "", e
-	}
-	h := argon2.IDKey([]byte(password), salt, 2, 64*1024, 4, 32)
-	return fmt.Sprintf("$argon2id$v=19$m=65536,t=2,p=4$%s$%s", base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(h)), nil
+	return hashArgon2(password, 2)
 }
-func verifyPassword(encoded, password string) bool {
-	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != "v=19" {
-		return false
-	}
-	var m, t uint32
-	var p uint8
-	if _, e := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &p); e != nil {
-		return false
-	}
-	salt, e := base64.RawStdEncoding.DecodeString(parts[4])
-	if e != nil {
-		return false
-	}
-	expected, e := base64.RawStdEncoding.DecodeString(parts[5])
-	if e != nil {
-		return false
-	}
-	actual := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(expected)))
-	return subtle.ConstantTimeCompare(actual, expected) == 1
-}
+func verifyPassword(encoded, password string) bool { return verifyArgon2(encoded, password) }
 
 type credentials struct {
 	Username string `json:"username"`

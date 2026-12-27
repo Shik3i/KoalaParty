@@ -6,8 +6,6 @@ export default defineConfig({
   plugins: [
     sveltekit({
       preprocess: vitePreprocess(),
-      // kit 3 removed the implicit $lib alias; keep the existing imports working.
-      alias: { $lib: 'src/lib' },
       adapter: adapter({ fallback: 'index.html' }),
     }),
   ],

@@ -1,8 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { PaperPlaneRight, Plus, Bell, BellSlash } from 'phosphor-svelte';
-  import { locale, t } from '$lib/i18n';
-  import { chatSound, toggleChatSound, playNotificationChime } from '$lib/audio';
+  import PaperPlaneRight from 'phosphor-svelte/lib/PaperPlaneRight';
+  import Plus from 'phosphor-svelte/lib/Plus';
+  import Bell from 'phosphor-svelte/lib/Bell';
+  import BellSlash from 'phosphor-svelte/lib/BellSlash';
+  import { locale, t } from '#lib/i18n';
+  import { chatSound, toggleChatSound, playNotificationChime } from '#lib/audio';
   import {
     participantNameParts,
     parseYouTubeInput,
@@ -10,7 +13,7 @@
     splitTimestamps,
     type ChatMessage,
     type Member,
-  } from '$lib/room';
+  } from '#lib/room';
 
   let {
     messages,
@@ -57,19 +60,21 @@
     return lower.includes('@' + myName) || lower.includes('@all') || lower.includes('@everyone');
   }
 
-  // Play a gentle notification sound when mentioned or on messages while unfocused
-  let prevCount = 0;
+  // Play a gentle notification sound when mentioned or on messages while unfocused.
+  // Track last message ID (not array length) because chat history is capped at 200 entries.
+  let lastMessageId: string | undefined;
   $effect(() => {
-    const len = messages.length;
-    if (len > prevCount && prevCount > 0) {
-      const lastMsg = messages[len - 1];
-      if (lastMsg && lastMsg.identityId !== me) {
-        if ($chatSound && (mentionsMe(lastMsg.text) || !active)) {
-          playNotificationChime();
-        }
+    const lastMsg = messages.at(-1);
+    if (!lastMsg) {
+      lastMessageId = undefined;
+      return;
+    }
+    if (lastMessageId !== undefined && lastMsg.id !== lastMessageId && lastMsg.identityId !== me) {
+      if ($chatSound && (mentionsMe(lastMsg.text) || !active)) {
+        playNotificationChime();
       }
     }
-    prevCount = len;
+    lastMessageId = lastMsg.id;
   });
 
   // Follow new messages unless the reader scrolled up to read history.
@@ -380,17 +385,23 @@
     display: flex;
     justify-content: space-around;
     align-items: center;
-    padding: 0.25rem 0.5rem;
-    border-top: 1px solid var(--border-subtle);
+    padding: 0.2rem 0.5rem;
+    border-top: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+    opacity: 0.72;
+    transition: opacity 180ms ease;
+  }
+  .quick-reactions:hover,
+  .quick-reactions:focus-within {
+    opacity: 1;
   }
   .quick-reactions button {
-    font-size: 1rem;
-    padding: 0.25rem 0.2rem;
+    font-size: 0.96rem;
+    padding: 0.24rem 0.22rem;
     border-radius: 999px;
-    transition: transform 0.15s ease;
+    transition: transform 180ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
   }
   .quick-reactions button:hover {
-    transform: scale(1.2);
+    transform: scale(1.24) translateY(-1px);
     background: var(--surface-hover);
   }
   .sound-toggle {
@@ -463,11 +474,14 @@
     cursor: pointer;
     text-align: left;
     width: 100%;
+    box-shadow: none;
   }
   .mention-item:hover,
   .mention-item.selected {
     background: var(--accent-muted);
     color: var(--accent-primary);
+    transform: none;
+    box-shadow: none;
   }
   textarea {
     flex: 1;

@@ -19,13 +19,23 @@ func (a *application) maintenanceLoop(ctx context.Context) {
 	}
 }
 func (a *application) runMaintenance(ctx context.Context) {
+	logErr := func(op string, err error) {
+		if err != nil && a.logger != nil {
+			a.logger.Warn("maintenance failed", "op", op, "error", err.Error())
+		}
+	}
 	cutoff := time.Now().Add(-a.getActivityMaxAge()).UTC().Format("2006-01-02 15:04:05")
-	_, _ = a.db.ExecContext(ctx, "DELETE FROM room_events WHERE created_at < ?", cutoff)
-	_, _ = a.db.ExecContext(ctx, `DELETE FROM room_events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY room_id ORDER BY created_at DESC) n FROM room_events) WHERE n>?)`, a.getActivityMaxEvents())
-	_, _ = a.db.ExecContext(ctx, "DELETE FROM command_receipts WHERE created_at < datetime('now', '-24 hours')")
+	_, err := a.db.ExecContext(ctx, "DELETE FROM room_events WHERE created_at < ?", cutoff)
+	logErr("prune_old_events", err)
+	_, err = a.db.ExecContext(ctx, `DELETE FROM room_events WHERE id IN (SELECT id FROM (SELECT id,row_number() OVER(PARTITION BY room_id ORDER BY created_at DESC, rowid DESC) n FROM room_events) WHERE n>?)`, a.getActivityMaxEvents())
+	logErr("prune_excess_events", err)
+	_, err = a.db.ExecContext(ctx, "DELETE FROM command_receipts WHERE created_at < datetime('now', '-24 hours')")
+	logErr("prune_receipts", err)
 	roomCutoff := time.Now().Add(-a.getRoomMaxIdle()).UTC().Format("2006-01-02 15:04:05")
 	rows, e := a.db.QueryContext(ctx, "SELECT id FROM rooms WHERE deleted_at IS NULL AND last_active_at < ?", roomCutoff)
-	if e == nil {
+	if e != nil {
+		logErr("query_idle_rooms", e)
+	} else {
 		var ids []string
 		for rows.Next() {
 			var id string
@@ -33,13 +43,15 @@ func (a *application) runMaintenance(ctx context.Context) {
 				ids = append(ids, id)
 			}
 		}
-		_ = rows.Err()
+		logErr("iterate_idle_rooms", rows.Err())
 		rows.Close()
 		for _, id := range ids {
 			if !a.hub.activeRoom(id) {
-				_, _ = a.db.ExecContext(ctx, "UPDATE rooms SET deleted_at=CURRENT_TIMESTAMP WHERE id=? AND last_active_at < ?", id, roomCutoff)
+				_, err = a.db.ExecContext(ctx, "UPDATE rooms SET deleted_at=CURRENT_TIMESTAMP WHERE id=? AND deleted_at IS NULL AND last_active_at < ?", id, roomCutoff)
+				logErr("soft_delete_idle_room", err)
 			}
 		}
 	}
-	_, _ = a.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP")
+	_, err = a.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP")
+	logErr("prune_sessions", err)
 }

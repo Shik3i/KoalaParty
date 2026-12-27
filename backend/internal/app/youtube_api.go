@@ -119,20 +119,20 @@ type apiSnippet struct {
 
 // details fills in durations and drops videos that cannot be embedded.
 func (y *youtubeAPI) details(ctx context.Context, ids []string) (map[string]youtubeResult, error) {
-	var payload struct {
-		Items []struct {
-			ID             string     `json:"id"`
-			Snippet        apiSnippet `json:"snippet"`
-			ContentDetails struct {
-				Duration string `json:"duration"`
-			} `json:"contentDetails"`
-			Status struct {
-				Embeddable bool `json:"embeddable"`
-			} `json:"status"`
-		} `json:"items"`
-	}
 	out := map[string]youtubeResult{}
 	for start := 0; start < len(ids); start += 50 {
+		var payload struct {
+			Items []struct {
+				ID             string     `json:"id"`
+				Snippet        apiSnippet `json:"snippet"`
+				ContentDetails struct {
+					Duration string `json:"duration"`
+				} `json:"contentDetails"`
+				Status struct {
+					Embeddable bool `json:"embeddable"`
+				} `json:"status"`
+			} `json:"items"`
+		}
 		end := min(start+50, len(ids))
 		params := url.Values{"part": {"snippet,contentDetails,status"}, "id": {strings.Join(ids[start:end], ",")}, "maxResults": {"50"}}
 		if err := y.get(ctx, "/videos", params, &payload); err != nil {

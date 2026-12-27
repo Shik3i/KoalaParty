@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Sparkle, X, ArrowCounterClockwise } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
+  import Sparkle from 'phosphor-svelte/lib/Sparkle';
+  import X from 'phosphor-svelte/lib/X';
+  import ArrowCounterClockwise from 'phosphor-svelte/lib/ArrowCounterClockwise';
+  import { t } from '#lib/i18n';
   import {
     ambilight,
     updateAmbilight,
@@ -9,7 +11,7 @@
     AMBILIGHT_MODES,
     AMBILIGHT_SWATCHES,
     type AmbilightMode,
-  } from '$lib/ambilight';
+  } from '#lib/ambilight';
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -154,19 +156,20 @@
 <style>
   .ambilight-popover {
     position: absolute;
-    bottom: calc(100% + 0.55rem);
+    bottom: calc(100% + 0.6rem);
     right: 0;
-    width: 312px;
-    background: var(--surface-panel);
+    width: 296px;
+    background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    box-shadow: 0 14px 38px rgba(3, 12, 8, 0.35);
-    backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: var(--shadow-float);
     z-index: 50;
     padding: 0.85rem;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.75rem;
+    animation: kp-popover-up 180ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    transform-origin: bottom right;
   }
 
   .head {

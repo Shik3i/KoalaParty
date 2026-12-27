@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { errorText, t } from '$lib/i18n';
+  import { errorText, t } from '#lib/i18n';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { api } from '$lib/api';
-  import { parseYouTubeInput } from '$lib/room';
-  import { recentRooms as loadRecentRooms, type RecentRoom } from '$lib/recentRooms';
-  import { ArrowRight, Plus, ShareNetwork } from 'phosphor-svelte';
+  import { api } from '#lib/api';
+  import { parseYouTubeInput } from '#lib/room';
+  import { recentRooms as loadRecentRooms, type RecentRoom } from '#lib/recentRooms';
+  import ArrowRight from 'phosphor-svelte/lib/ArrowRight';
+  import Plus from 'phosphor-svelte/lib/Plus';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
 
   // Target of the installed app's share sheet ("Share → KoalaParty") and of the
   // bookmarklet. Android puts the link in `text` or `url` depending on the app.

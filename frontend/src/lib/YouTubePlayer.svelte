@@ -1,12 +1,24 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { Play, Warning, Hourglass, SkipForward, SpeakerHigh } from 'phosphor-svelte';
+  import Play from 'phosphor-svelte/lib/Play';
+  import Warning from 'phosphor-svelte/lib/Warning';
+  import Hourglass from 'phosphor-svelte/lib/Hourglass';
+  import SkipForward from 'phosphor-svelte/lib/SkipForward';
+  import SpeakerHigh from 'phosphor-svelte/lib/SpeakerHigh';
   import {
     softDriftThreshold,
     driftAction,
     nudgeDone,
     nudgeRateFor,
     nextSeekLead,
+    activeSponsorSegment,
+    mergeSponsorSegments,
+    resolveProgrammaticSeek,
+    sponsorSegmentKey,
+    HARD_SEEK_COOLDOWN_MS,
+    PROGRAMMATIC_SEEK_SETTLE_MS,
+    SPONSOR_SKIP_COOLDOWN_MS,
+    type ProgrammaticSeek,
     isCurrentVideoError,
     isLocalTimelineJump,
     isRetryablePlayerError,
@@ -20,14 +32,14 @@
     stateChangeAction,
     timelineJump,
     timelineRecoveryJump,
-  } from '$lib/playerSync';
-  import { createDiagnosticEvent, type DiagnosticEvent } from '$lib/diagnostics';
-  import { loadYouTubeAPI } from '$lib/youtubeApi';
-  import { t, tNow } from '$lib/i18n';
-  import type { SponsorSegment } from '$lib/room';
-  import { volume, muted } from '$lib/volume';
+  } from '#lib/playerSync';
+  import { createDiagnosticEvent, type DiagnosticEvent } from '#lib/diagnostics';
+  import { loadYouTubeAPI } from '#lib/youtubeApi';
+  import { t, tNow } from '#lib/i18n';
+  import type { SponsorSegment } from '#lib/room';
+  import { volume, muted } from '#lib/volume';
   import { get } from 'svelte/store';
-  import { suppressCaptionsEnabled } from '$lib/preferences';
+  import { suppressCaptionsEnabled } from '#lib/preferences';
   let {
     enabled = false,
     videoId = null,
@@ -129,6 +141,10 @@
   let localControlUntil = 0; // do not undo a local play/pause while its command is in flight
   let softDriftSince: number | null = null; // when a moderate drift was first seen
   let lastSoftCorrection = 0;
+  let lastHardSeekAt = 0;
+  let pendingSeek: ProgrammaticSeek | null = null;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- non-reactive internal cooldown map
+  const skippedSegments = new Map<string, number>();
   let seekLead = 0; // learned buffering lag for seeks while playing
   let measureSeekResidual = false;
   let prevTime = 0; // last observed media time (for discontinuity detection)
@@ -233,6 +249,24 @@
     // Never shorten an existing, longer guard: a short guard (e.g. applying the rate
     // or retrying autoplay) must not cut the 3s video-load window short.
     guardUntil = Math.max(guardUntil, Date.now() + ms);
+  }
+  function programmaticSeekTo(target: number, guardMs = 1800) {
+    const now = Date.now();
+    const clamped = Math.max(0, target);
+    pendingSeek = { target: clamped, expiresAt: now + PROGRAMMATIC_SEEK_SETTLE_MS };
+    guard(guardMs);
+    player.seekTo(clamped, true);
+    prevTime = clamped;
+    prevWall = now;
+  }
+  function markSegmentsCovered(target: number, until = Date.now() + SPONSOR_SKIP_COOLDOWN_MS) {
+    if (!segments.length) return;
+    for (const seg of mergeSponsorSegments(segments)) {
+      if (target >= seg.start && target <= seg.end + 4) {
+        skippedSegments.set(sponsorSegmentKey(seg), until);
+        skippedSegments.set(sponsorSegmentKey({ start: seg.rawStart, end: seg.rawEnd }), until);
+      }
+    }
   }
   // Where the media should be right now according to the server. While playing the
   // media advances `rate` seconds per wall-clock second, so scale elapsed time by it.
@@ -759,9 +793,33 @@
       // Keep it until YouTube reports a stable timeline again; buffering may
       // temporarily expose 0 or another unrelated position.
       if (isStableTimelineState(state)) {
+        const res = resolveProgrammaticSeek(pendingSeek, t, true, now);
+        if (res.status === 'settled') {
+          pendingSeek = null;
+          prevTime = t;
+          prevWall = now;
+        } else if (res.status === 'none') {
+          prevTime = t;
+          prevWall = now;
+        }
+      }
+      return;
+    }
+    if (pendingSeek) {
+      const res = resolveProgrammaticSeek(pendingSeek, t, isStableTimelineState(state), now);
+      if (res.status === 'settled') {
+        // Our programmatic seek landed on a keyframe within tolerance: adopt the
+        // actual landed position so the next poll never emits a phantom user seek.
+        pendingSeek = null;
         prevTime = t;
         prevWall = now;
+        return;
       }
+      if (res.status === 'pending') return;
+      // Expired without landing near target: clear and re-baseline cleanly.
+      pendingSeek = null;
+      prevTime = t;
+      prevWall = now;
       return;
     }
     // In a hidden tab a start can stall in UNSTARTED/CUED/PAUSED (throttled
@@ -797,20 +855,20 @@
       initialLoadPosition = null;
     }
     const playing = state === PLAYING;
-    // SponsorBlock: while playing, jump over any segment the current time falls in.
-    // Every viewer reports it (the server validates the segment and its clock, so no
-    // seek permission is needed): skipping must not depend on one privileged viewer
-    // having a foreground tab. The first report wins; the others are stale no-ops.
-    // The local jump keeps it snappy; the guard stops it being read as a scrub, and
-    // also prevents re-firing on the segment we just left.
-    if (playing && segments.length) {
-      const seg = segments.find((s) => t >= s.start && t < s.end - 0.4);
-      if (seg) {
-        guard();
-        player.seekTo(seg.end, true);
-        prevTime = seg.end;
-        prevWall = now;
-        onSponsorSkip(seg);
+    const expectedNow = expectedPosition();
+    // SponsorBlock: while BOTH the viewer and the room are playing (and any countdown
+    // has finished), jump atomically over any merged segment the current time falls in.
+    // Every segment has a cooldown + keyframe-safe settling window so a keyframe snap
+    // or a stale race can NEVER ping-pong or re-trigger the same segment in a loop.
+    if (playing && status === 'playing' && (!positionAt || now >= positionAt) && segments.length) {
+      const seg = activeSponsorSegment(segments, t, skippedSegments, now);
+      if (seg && expectedNow >= seg.start - 5 && expectedNow < seg.end - 0.4) {
+        const rawEnd = duration > 0 ? Math.min(seg.end, duration) : seg.end;
+        const skipUntil = now + SPONSOR_SKIP_COOLDOWN_MS;
+        skippedSegments.set(sponsorSegmentKey(seg), skipUntil);
+        skippedSegments.set(sponsorSegmentKey({ start: seg.rawStart, end: seg.rawEnd }), skipUntil);
+        programmaticSeekTo(rawEnd, 2500);
+        onSponsorSkip({ start: seg.rawStart, end: seg.rawEnd, category: seg.category });
         return;
       }
     }
@@ -830,8 +888,7 @@
         onSeek(t);
         localSeekUntil = now + 4000;
       } else {
-        guard();
-        player.seekTo(expectedPosition(), true);
+        programmaticSeekTo(expectedPosition(), 1800);
       }
       return;
     }
@@ -911,11 +968,11 @@
         return;
       }
       softDriftSince = null;
+      if (Math.abs(drift) > DRIFT_MAX && now - lastHardSeekAt < HARD_SEEK_COOLDOWN_MS) return;
       const target = roomPlaying && state === PLAYING ? expected + seekLead * (rate || 1) : expected;
       measureSeekResidual = roomPlaying && state === PLAYING;
-      guard();
-      player.seekTo(target, true);
-      prevTime = target;
+      lastHardSeekAt = now;
+      programmaticSeekTo(target, 1800);
       correctedAt = now;
     }
   }
@@ -995,6 +1052,9 @@
         guardUntil = 0;
         localSeekUntil = 0;
         localControlUntil = 0;
+        pendingSeek = null;
+        lastHardSeekAt = 0;
+        skippedSegments.clear();
         const inactivePlayer = player;
         player = null;
         ready = false;
@@ -1039,6 +1099,9 @@
       endedMediaId = null;
       previousTimelineState = null;
       timelineRecoveryUntil = 0;
+      pendingSeek = null;
+      lastHardSeekAt = 0;
+      skippedSegments.clear();
       guard(3000);
       const request = { videoId, startSeconds: target };
       initialLoadPosition = target;
@@ -1072,11 +1135,18 @@
     endNudge();
     localSeekUntil = 0;
     applyRate();
+    markSegmentsCovered(target);
     if (Math.abs(currentTime() - target) > DRIFT_MAX) {
-      guard();
-      player.seekTo(target, true);
-      prevTime = target;
-      prevWall = Date.now();
+      const now = Date.now();
+      // If an optimistic programmatic seek (e.g. our own SponsorBlock skip) is
+      // already in flight toward essentially the same target, let it finish instead
+      // of restarting YouTube's seek buffer with a duplicate seekTo().
+      if (pendingSeek && now < pendingSeek.expiresAt && Math.abs(pendingSeek.target - target) <= DRIFT_MAX) {
+        pendingSeek = { target: Math.max(0, target), expiresAt: Math.max(pendingSeek.expiresAt, now + 2500) };
+      } else {
+        lastHardSeekAt = now;
+        programmaticSeekTo(target, 1800);
+      }
     }
     if (status === 'playing') recoverPlayback('authoritative_sync');
     else {

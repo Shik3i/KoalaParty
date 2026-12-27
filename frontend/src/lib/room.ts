@@ -1,4 +1,4 @@
-import { tNow, type MessageKey, type Translate } from '$lib/i18n';
+import { tNow, type MessageKey, type Translate } from '#lib/i18n';
 export type Role = 'owner' | 'admin' | 'member';
 export interface Media {
   id: string;

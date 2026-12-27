@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   nudgeDone,
   nudgeRateFor,
+  activeSponsorSegment,
+  mergeSponsorSegments,
+  resolveProgrammaticSeek,
+  sponsorSegmentKey,
   PLAYER_STATE,
   isCurrentVideoError,
   driftAction,
@@ -286,5 +290,41 @@ describe('rate nudging', () => {
     expect(nudgeDone(0.3, -1, true, 1000)).toBe(true);
     expect(nudgeDone(-0.6, -1, false, 1000)).toBe(true);
     expect(nudgeDone(-0.6, -1, true, 25_000)).toBe(true);
+  });
+});
+
+describe('SponsorBlock segment merging and deduplication', () => {
+  it('merges overlapping and adjacent segments into one atomic jump', () => {
+    const merged = mergeSponsorSegments([
+      { start: 42, end: 50, category: 'sponsor' },
+      { start: 10, end: 20, category: 'intro' },
+      { start: 19.6, end: 30, category: 'sponsor' },
+      { start: 30.4, end: 40, category: 'selfpromo' },
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ start: 10, end: 40, rawStart: 10, rawEnd: 20, category: 'intro' });
+    expect(merged[1]).toMatchObject({ start: 42, end: 50, rawStart: 42, rawEnd: 50, category: 'sponsor' });
+  });
+
+  it('prevents re-triggering the same segment during cooldown after a keyframe snap', () => {
+    const segs = [{ start: 100, end: 130, category: 'sponsor' }];
+    const skipped = new Map<string, number>();
+    const first = activeSponsorSegment(segs, 100.2, skipped, 1_000);
+    expect(first?.end).toBe(130);
+
+    skipped.set(sponsorSegmentKey(first!), 7_000);
+    expect(activeSponsorSegment(segs, 127.5, skipped, 2_500)).toBeNull();
+    expect(activeSponsorSegment(segs, 90, skipped, 2_500)).toBeNull();
+    expect(activeSponsorSegment(segs, 100.5, skipped, 3_000)?.end).toBe(130);
+  });
+});
+
+describe('resolveProgrammaticSeek', () => {
+  it('settles on a keyframe snap within tolerance instead of triggering a phantom user seek', () => {
+    const pending = { target: 130, expiresAt: 5_500 };
+    expect(resolveProgrammaticSeek(pending, 100, false, 1_500).status).toBe('pending');
+    expect(resolveProgrammaticSeek(pending, 127.2, true, 1_800).status).toBe('settled');
+    expect(resolveProgrammaticSeek(pending, 100, true, 5_600).status).toBe('expired');
+    expect(resolveProgrammaticSeek(null, 100, true, 1_500).status).toBe('none');
   });
 });

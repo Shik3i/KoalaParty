@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { locale } from '$lib/i18n';
+  import { locale } from '#lib/i18n';
 </script>
 
 <svelte:head>

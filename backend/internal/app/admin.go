@@ -1,11 +1,11 @@
 package app
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -35,16 +35,31 @@ func (a *application) adminStats(w http.ResponseWriter, r *http.Request, p princ
 	}
 	a.hub.mu.RUnlock()
 
+	titles := make(map[string]string, len(activeRoomCounts))
+	if len(activeRoomCounts) > 0 {
+		placeholders := make([]string, 0, len(activeRoomCounts))
+		args := make([]any, 0, len(activeRoomCounts))
+		for rid := range activeRoomCounts {
+			placeholders = append(placeholders, "?")
+			args = append(args, rid)
+		}
+		if rows, err := a.db.Query("SELECT p.room_id, coalesce(m.title,'') FROM playback_states p JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id IN ("+strings.Join(placeholders, ",")+")", args...); err == nil {
+			for rows.Next() {
+				var rid, title string
+				if rows.Scan(&rid, &title) == nil {
+					titles[rid] = title
+				}
+			}
+			rows.Close()
+		}
+	}
 	activeRoomsList := make([]map[string]any, 0, len(activeRoomCounts))
 	for rid, viewerCount := range activeRoomCounts {
-		var title sql.NullString
-		_ = a.db.QueryRow("SELECT m.title FROM playback_states p JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id=?", rid).Scan(&title)
-
 		activeRoomsList = append(activeRoomsList, map[string]any{
 			"roomId":       rid,
 			"label":        roomLabel(rid),
 			"viewerCount":  viewerCount,
-			"currentVideo": title.String,
+			"currentVideo": titles[rid],
 		})
 	}
 	writeJSON(w, 200, map[string]any{
@@ -273,5 +288,6 @@ func (a *application) delistReport(w http.ResponseWriter, r *http.Request, p pri
 		problem(w, 500, "database_error", err.Error())
 		return
 	}
+	a.refreshRoomAccess(r.Context(), room)
 	w.WriteHeader(204)
 }

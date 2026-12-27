@@ -16,8 +16,9 @@
 </script>
 
 <script lang="ts">
-  import { DownloadSimple, ShareNetwork } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
+  import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
+  import { t } from '#lib/i18n';
   import Dialog from './Dialog.svelte';
 
   let { stats, onClose }: { stats: RecapStats; onClose: () => void } = $props();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n';
+  import { t } from '#lib/i18n';
   const platforms = [
     { name: 'Netflix', icon: '/assets/platforms/netflix.svg' },
     { name: 'YouTube', icon: '/assets/platforms/youtube.svg' },
@@ -38,12 +38,12 @@
 
 <style>
   .sync-promo {
-    max-width: 1180px;
-    margin: 0 auto 5rem;
-    padding: clamp(1.5rem, 4vw, 3rem);
+    max-width: 1120px;
+    margin: 0 auto 4.5rem;
+    padding: clamp(1.5rem, 3.5vw, 2.5rem);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 0.85fr);
-    gap: clamp(2rem, 6vw, 5rem);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr);
+    gap: clamp(1.8rem, 5vw, 4rem);
     align-items: center;
     overflow: hidden;
     position: relative;
@@ -51,13 +51,12 @@
   .sync-promo::after {
     content: '';
     position: absolute;
-    width: 20rem;
-    height: 20rem;
-    right: -8rem;
-    top: -10rem;
+    width: 18rem;
+    height: 18rem;
+    right: -7rem;
+    top: -9rem;
     border-radius: 50%;
-    background: var(--accent-muted);
-    filter: blur(1px);
+    background: color-mix(in srgb, var(--accent-muted) 55%, transparent);
     pointer-events: none;
   }
   .copy,

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Moon, X, Check } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
-  import { sleepTimer, setSleepTimer, type SleepTimerMode } from '$lib/sleepTimer';
+  import Moon from 'phosphor-svelte/lib/Moon';
+  import X from 'phosphor-svelte/lib/X';
+  import Check from 'phosphor-svelte/lib/Check';
+  import { t } from '#lib/i18n';
+  import { sleepTimer, setSleepTimer, type SleepTimerMode } from '#lib/sleepTimer';
 
   let {
     onTrigger,
@@ -81,19 +83,20 @@
 <style>
   .sleep-popover {
     position: absolute;
-    bottom: calc(100% + 0.55rem);
+    bottom: calc(100% + 0.6rem);
     right: 0;
-    width: 230px;
-    background: var(--surface-panel);
+    width: 224px;
+    background: var(--surface-elevated);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    box-shadow: 0 14px 38px rgba(3, 12, 8, 0.35);
-    backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: var(--shadow-float);
     z-index: 50;
-    padding: 0.85rem;
+    padding: 0.8rem;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.55rem;
+    animation: kp-popover-up 180ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    transform-origin: bottom right;
   }
   .head {
     display: flex;

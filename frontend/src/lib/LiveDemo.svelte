@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fly, fade, scale } from 'svelte/transition';
-  import { Play, ShareNetwork } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
+  import Play from 'phosphor-svelte/lib/Play';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
+  import { t } from '#lib/i18n';
 
   // A self-running, stylised room that shows what a party feels like: countdown,
   // people joining, chat, reactions and a combo. Pure HTML — no third parties.
@@ -150,11 +151,11 @@
 
 <style>
   .demo {
-    border-radius: 18px;
+    border-radius: var(--radius-md);
     overflow: hidden;
     border: 1px solid var(--border-subtle);
     background: var(--surface-panel);
-    box-shadow: 0 30px 80px rgba(3, 12, 8, 0.35);
+    box-shadow: var(--shadow-panel);
     user-select: none;
   }
   .chrome {

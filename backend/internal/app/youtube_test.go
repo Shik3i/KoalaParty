@@ -17,6 +17,8 @@ func TestFallbackTitle(t *testing.T) {
 		{"trims whitespace", "  Spaced  ", "abc12345678", "Spaced"},
 		{"blank becomes placeholder", "   ", "abc12345678", "YouTube video abc12345678"},
 		{"caps at 200", long, "abc12345678", long[:200]},
+		{"caps multi-byte UTF-8 without splitting runes", strings.Repeat("ü", 210), "abc12345678", strings.Repeat("ü", 200)},
+		{"caps emoji without splitting runes", strings.Repeat("🐨", 205), "abc12345678", strings.Repeat("🐨", 200)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

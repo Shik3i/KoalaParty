@@ -30,4 +30,14 @@ describe('volume store', () => {
     toggleMute();
     expect(get(muted)).toBe(false);
   });
+
+  it('restores last non-zero volume when unmuting from 0', () => {
+    setVolume(42);
+    setVolume(0);
+    expect(get(volume)).toBe(0);
+    toggleMute();
+    expect(get(muted)).toBe(false);
+    expect(get(volume)).toBe(42);
+    expect(localStorage.getItem('koalaparty.volume')).toBe('42');
+  });
 });

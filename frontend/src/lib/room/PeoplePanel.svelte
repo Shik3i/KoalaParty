@@ -1,7 +1,11 @@
 <script lang="ts">
-  import { DotsThreeVertical, Hourglass, PencilSimple, ShareNetwork, SpeakerSlash } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
-  import { participantNameParts, type Member, type PresenceState } from '$lib/room';
+  import DotsThreeVertical from 'phosphor-svelte/lib/DotsThreeVertical';
+  import Hourglass from 'phosphor-svelte/lib/Hourglass';
+  import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
+  import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
+  import SpeakerSlash from 'phosphor-svelte/lib/SpeakerSlash';
+  import { t } from '#lib/i18n';
+  import { participantNameParts, type Member, type PresenceState } from '#lib/room';
   import { anchoredMenu, closeMenu } from './actions';
 
   let {
@@ -185,11 +189,12 @@
     color: var(--text-secondary);
   }
   .online-dot {
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 0.48rem;
+    height: 0.48rem;
     border-radius: 50%;
     background: var(--success);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent);
+    animation: kp-pulse-dot 2.4s ease-in-out infinite;
   }
   .invite-wide {
     margin: 0.8rem;

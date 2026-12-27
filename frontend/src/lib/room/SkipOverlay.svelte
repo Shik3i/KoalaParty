@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { SkipForward, X } from 'phosphor-svelte';
-  import { t } from '$lib/i18n';
-  import type { QueueItem } from '$lib/room';
+  import SkipForward from 'phosphor-svelte/lib/SkipForward';
+  import X from 'phosphor-svelte/lib/X';
+  import { t } from '#lib/i18n';
+  import type { QueueItem } from '#lib/room';
 
   // Fullscreen only: the room's player bar is not part of the fullscreen element,
   // so this overlay is the single skip affordance there. It stays available while

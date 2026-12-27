@@ -312,3 +312,50 @@ func TestSponsorSkipIsServerValidatedForEveryViewer(t *testing.T) {
 		t.Fatalf("skip far before the segment accepted: %v", err)
 	}
 }
+
+func TestMergedSponsorEndAndOverlappingSkip(t *testing.T) {
+	segments := []sponsorSegment{
+		{Start: 10, End: 20, Category: "intro"},
+		{Start: 19.5, End: 30, Category: "sponsor"},
+		{Start: 30.4, End: 40, Category: "selfpromo"},
+		{Start: 42, End: 50, Category: "sponsor"}, // gap > 0.5s: separate
+		{Start: 39, End: 60, Category: "preview"}, // not in sponsorSkipCategories
+	}
+	if end := mergedSponsorEnd(segments, segments[0]); end != 40 {
+		t.Fatalf("mergedSponsorEnd=%v, want 40", end)
+	}
+
+	a := testApp(t)
+	a.segments = newSegmentCache(func(context.Context, string) ([]sponsorSegment, error) { return nil, nil })
+	a.segments.entries["jNQXAC9IVRw"] = segmentCacheEntry{
+		segments: segments,
+		expires:  time.Now().Add(time.Hour),
+	}
+	ownerCookie, owner := exchange(t, a, "123e4567-e89b-42d3-a456-426614174043", strings.Repeat("u", 43))
+	w := httptest.NewRecorder()
+	a.requireAuth(a.createRoom)(w, authed("POST", "/api/rooms", nil, ownerCookie, owner.CSRF))
+	var created map[string]string
+	_ = json.Unmarshal(w.Body.Bytes(), &created)
+	room := created["id"]
+	cueTestMedia(t, a, room)
+	if _, err := a.db.Exec("UPDATE playback_states SET status='playing',position_seconds=10,updated_at=strftime('%Y-%m-%d %H:%M:%f','now') WHERE room_id=?", room); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.snapshot(t.Context(), room, owner.IdentityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := s.Playback.Revision
+	got, err := a.applyCommand(t.Context(), room, owner, command{
+		Type:                     "player.sponsor_skip",
+		ExpectedRevision:         s.Revision,
+		ExpectedPlaybackRevision: &rev,
+		Payload:                  json.RawMessage(`{"start":10,"end":20}`),
+	})
+	if err != nil {
+		t.Fatalf("overlapping skip failed: %v", err)
+	}
+	if got.Playback.Position < 40 || got.Playback.Position > 41 {
+		t.Fatalf("overlapping skip landed at %.2f, want ~40", got.Playback.Position)
+	}
+}

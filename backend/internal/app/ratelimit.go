@@ -70,9 +70,21 @@ func clientIP(r *http.Request, trustedProxies []*net.IPNet) string {
 	}
 	return r.RemoteAddr
 }
+func rateLimitKey(ipStr string) string {
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return ipStr
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	// Group IPv6 clients by /64 prefix so one allocation cannot rotate through
+	// arbitrary /128 addresses to bypass rate limits.
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
+}
 func (l *rateLimiter) wrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		host := l.clientIP(r)
+		host := rateLimitKey(l.clientIP(r))
 		now := time.Now()
 		l.mu.Lock()
 		entry := l.entries[host]
@@ -88,8 +100,15 @@ func (l *rateLimiter) wrap(next http.HandlerFunc) http.HandlerFunc {
 					delete(l.entries, key)
 				}
 			}
-			if len(l.entries) > 10000 {
-				l.entries = map[string]rateEntry{host: entry}
+			// Evict only the excess rather than wiping every active bucket, which
+			// would let a flood reset counters for ongoing brute-force attempts.
+			for key := range l.entries {
+				if len(l.entries) <= 10000 {
+					break
+				}
+				if key != host {
+					delete(l.entries, key)
+				}
 			}
 		}
 		l.mu.Unlock()

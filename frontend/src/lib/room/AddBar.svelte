@@ -1,9 +1,15 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
-  import { ClipboardText, MagnifyingGlass, Play, Plus, X, ArrowBendDownRight, Spinner } from 'phosphor-svelte';
-  import { api } from '$lib/api';
-  import { errorText, t } from '$lib/i18n';
-  import { formatDuration, looksLikeLink, parseYouTubeInput, type AddMode, type VideoRequest } from '$lib/room';
+  import ClipboardText from 'phosphor-svelte/lib/ClipboardText';
+  import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
+  import Play from 'phosphor-svelte/lib/Play';
+  import Plus from 'phosphor-svelte/lib/Plus';
+  import X from 'phosphor-svelte/lib/X';
+  import ArrowBendDownRight from 'phosphor-svelte/lib/ArrowBendDownRight';
+  import Spinner from 'phosphor-svelte/lib/Spinner';
+  import { api } from '#lib/api';
+  import { errorText, t } from '#lib/i18n';
+  import { formatDuration, looksLikeLink, parseYouTubeInput, type AddMode, type VideoRequest } from '#lib/room';
 
   interface SearchResult {
     videoId: string;
@@ -300,19 +306,19 @@
     }
   }
   input {
-    padding: 0.8rem 2.8rem 0.8rem 2.6rem;
+    padding: 0.64rem 2.5rem 0.64rem 2.35rem;
     border-radius: 999px;
-    font-size: 0.95rem;
-    border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-strong));
+    font-size: 0.88rem;
+    border-color: var(--border-subtle);
     background: var(--surface-elevated);
   }
   input:focus {
     border-color: var(--accent-primary);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 18%, transparent);
+    box-shadow: var(--focus-ring);
   }
   .hero input {
-    font-size: 1.05rem;
-    padding-block: 1rem;
+    font-size: 0.98rem;
+    padding-block: 0.86rem;
   }
   .clear {
     position: absolute;

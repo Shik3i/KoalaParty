@@ -32,6 +32,26 @@ var sponsorCategories = []string{"sponsor", "selfpromo", "interaction", "intro",
 // SKIPPED_SPONSOR_CATEGORIES in frontend/src/lib/room.ts.
 var sponsorSkipCategories = []string{"sponsor", "selfpromo", "intro", "outro", "interaction"}
 
+// mergedSponsorEnd extends a matched skip segment's end across any overlapping or
+// adjacent (<= 0.5s gap) skippable segments so one server jump clears the whole block.
+func mergedSponsorEnd(known []sponsorSegment, matched sponsorSegment) float64 {
+	end := matched.End
+	changed := true
+	for changed {
+		changed = false
+		for _, seg := range known {
+			if !contains(sponsorSkipCategories, seg.Category) {
+				continue
+			}
+			if seg.Start <= end+0.5 && seg.End > end {
+				end = seg.End
+				changed = true
+			}
+		}
+	}
+	return end
+}
+
 // The public SponsorBlock API regularly needs several seconds under load; a tight
 // timeout made lookups fail at random and the video then never skipped.
 var sponsorBlockClient = &http.Client{Timeout: 12 * time.Second}

@@ -12,8 +12,12 @@ func TestMigrationFromEmptyDatabase(t *testing.T) {
 	}
 	defer db.Close()
 	var version int
-	if e = db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); e != nil || version != 11 {
+	if e = db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); e != nil || version != 12 {
 		t.Fatalf("migration version=%d err=%v", version, e)
+	}
+	var idxCount int
+	if e = db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('room_events_created_at_idx','sessions_expires_at_idx','rooms_active_cleanup_idx','room_members_identity_idx','room_queue_items_media_idx','playback_states_media_idx','room_reports_resolved_created_idx')").Scan(&idxCount); e != nil || idxCount != 7 {
+		t.Fatalf("performance indexes missing: count=%d err=%v", idxCount, e)
 	}
 	var rateColumn int
 	if e = db.QueryRow("SELECT count(*) FROM pragma_table_info('playback_states') WHERE name='playback_rate'").Scan(&rateColumn); e != nil || rateColumn != 1 {
@@ -79,7 +83,14 @@ func TestReportLimitMigrationResolvesLegacyDuplicates(t *testing.T) {
 		ALTER TABLE playback_states DROP COLUMN auto_paused;
 		ALTER TABLE media_items DROP COLUMN duration_seconds;
 		ALTER TABLE room_queue_items DROP COLUMN pinned;
-		DELETE FROM schema_migrations WHERE version IN (7, 8, 9, 10, 11);
+		DROP INDEX room_events_created_at_idx;
+		DROP INDEX sessions_expires_at_idx;
+		DROP INDEX rooms_active_cleanup_idx;
+		DROP INDEX room_members_identity_idx;
+		DROP INDEX room_queue_items_media_idx;
+		DROP INDEX playback_states_media_idx;
+		DROP INDEX room_reports_resolved_created_idx;
+		DELETE FROM schema_migrations WHERE version IN (7, 8, 9, 10, 11, 12);
 		INSERT INTO identities(id,secret_hash,display_name,avatar_seed) VALUES('owner','hash','Owner','owner');
 		INSERT INTO rooms(id,owner_identity_id) VALUES('AAAAAAAAAAAAAAAA','owner');
 		INSERT INTO room_reports(id,room_id,reporter_identity_id,reason) VALUES

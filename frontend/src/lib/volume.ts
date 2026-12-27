@@ -27,10 +27,15 @@ function initialMuted(): boolean {
 export const volume = writable<number>(initialVolume());
 export const muted = writable<boolean>(initialMuted());
 
+let lastNonZeroVolume = initialVolume() > 0 ? initialVolume() : 100;
+
 export function setVolume(v: number) {
   const clamped = Math.max(0, Math.min(100, Math.round(v)));
   volume.set(clamped);
-  if (clamped > 0) muted.set(false);
+  if (clamped > 0) {
+    lastNonZeroVolume = clamped;
+    muted.set(false);
+  }
   try {
     localStorage.setItem(volumeKey, String(clamped));
     if (clamped > 0) localStorage.setItem(muteKey, '0');
@@ -38,8 +43,17 @@ export function setVolume(v: number) {
 }
 
 export function toggleMute() {
+  let currentVolume = 100;
+  volume.subscribe((v) => (currentVolume = v))();
   muted.update((curr) => {
-    const next = !curr;
+    const isEffectivelyMuted = curr || currentVolume === 0;
+    const next = !isEffectivelyMuted;
+    if (!next && currentVolume === 0) {
+      volume.set(lastNonZeroVolume);
+      try {
+        localStorage.setItem(volumeKey, String(lastNonZeroVolume));
+      } catch {}
+    }
     try {
       localStorage.setItem(muteKey, next ? '1' : '0');
     } catch {}

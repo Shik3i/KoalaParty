@@ -1,4 +1,4 @@
-import { tNow } from '$lib/i18n';
+import { tNow } from '#lib/i18n';
 // The YouTube IFrame player states we react to.
 export const PLAYER_STATE = {
   ENDED: 0,
@@ -280,4 +280,104 @@ export function nudgeDone(drift: number, startDrift: number, playing: boolean, e
     Math.abs(drift) < NUDGE_SETTLED_SECONDS ||
     Math.sign(drift) !== Math.sign(startDrift)
   );
+}
+
+// Programmatic seek tracking --------------------------------------------------
+// YouTube's seekTo(target, true) often snaps to a preceding keyframe several
+// seconds away or buffers longer than a short guard window. Setting prevTime to
+// the requested target caused the next stable poll to see a backward jump and
+// emit a phantom local scrub (dragging the whole room back into a sponsor).
+export const PROGRAMMATIC_SEEK_SETTLE_MS = 4_500;
+export const KEYFRAME_SNAP_TOLERANCE = 6;
+export const HARD_SEEK_COOLDOWN_MS = 2_500;
+export const SPONSOR_SKIP_COOLDOWN_MS = 6_000;
+
+export interface ProgrammaticSeek {
+  target: number;
+  expiresAt: number;
+}
+
+export type ProgrammaticSeekResult =
+  | { status: 'none' }
+  | { status: 'pending' } // still buffering or far from target before expiry
+  | { status: 'settled' } // landed within keyframe tolerance: adopt actual position, never emit onSeek
+  | { status: 'expired' }; // timed out without landing near target
+
+export function resolveProgrammaticSeek(
+  pending: ProgrammaticSeek | null,
+  currentTime: number,
+  stable: boolean,
+  now: number,
+  tolerance = KEYFRAME_SNAP_TOLERANCE,
+): ProgrammaticSeekResult {
+  if (!pending) return { status: 'none' };
+  if (stable && Number.isFinite(currentTime) && Math.abs(currentTime - pending.target) <= tolerance) {
+    return { status: 'settled' };
+  }
+  if (now >= pending.expiresAt) return { status: 'expired' };
+  return { status: 'pending' };
+}
+
+// SponsorBlock segment helpers ------------------------------------------------
+export interface SponsorSegmentLike {
+  start: number;
+  end: number;
+  category: string;
+}
+
+export interface MergedSponsorSegment extends SponsorSegmentLike {
+  // Raw first segment matching the server's SponsorBlock cache entry.
+  rawStart: number;
+  rawEnd: number;
+}
+
+export function sponsorSegmentKey(seg: Pick<SponsorSegmentLike, 'start' | 'end'>): string {
+  return `${seg.start.toFixed(2)}-${seg.end.toFixed(2)}`;
+}
+
+// Merge overlapping or adjacent (<= 0.5s gap) skip segments so one atomic jump
+// clears the whole block instead of dropping into the next segment immediately.
+export function mergeSponsorSegments(segments: SponsorSegmentLike[], maxGap = 0.5): MergedSponsorSegment[] {
+  if (!segments.length) return [];
+  const sorted = [...segments]
+    .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  if (!sorted.length) return [];
+  const out: MergedSponsorSegment[] = [];
+  for (const seg of sorted) {
+    const prev = out.at(-1);
+    if (prev && seg.start <= prev.end + maxGap) {
+      prev.end = Math.max(prev.end, seg.end);
+    } else {
+      out.push({ start: seg.start, end: seg.end, category: seg.category, rawStart: seg.start, rawEnd: seg.end });
+    }
+  }
+  return out;
+}
+
+export function activeSponsorSegment(
+  segments: SponsorSegmentLike[],
+  currentTime: number,
+  skippedUntil: Map<string, number>,
+  now: number,
+): MergedSponsorSegment | null {
+  if (!segments.length || !Number.isFinite(currentTime)) return null;
+  const merged = mergeSponsorSegments(segments);
+  for (const seg of merged) {
+    const key = sponsorSegmentKey(seg);
+    const rawKey = sponsorSegmentKey({ start: seg.rawStart, end: seg.rawEnd });
+    // Clear the skip cooldown once the viewer genuinely rewinds well before the segment.
+    if (currentTime < seg.start - 2.5) {
+      skippedUntil.delete(key);
+      skippedUntil.delete(rawKey);
+      continue;
+    }
+    if ((skippedUntil.get(key) ?? 0) > now || (skippedUntil.get(rawKey) ?? 0) > now) {
+      continue;
+    }
+    if (currentTime >= seg.start && currentTime < seg.end - 0.4) {
+      return seg;
+    }
+  }
+  return null;
 }

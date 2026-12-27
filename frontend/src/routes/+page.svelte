@@ -1,29 +1,27 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api';
-  import { forgetRoom, recentRooms as loadRecentRooms, reconcileRecentRooms, type RecentRoom } from '$lib/recentRooms';
-  import KoalaSyncPromo from '$lib/KoalaSyncPromo.svelte';
-  import LiveDemo from '$lib/LiveDemo.svelte';
-  import { errorText, t } from '$lib/i18n';
-  import { parseYouTubeInput } from '$lib/room';
-  import {
-    Compass,
-    Broadcast,
-    Infinity as InfinityIcon,
-    UserCircle,
-    FilmSlate,
-    ListPlus,
-    ShieldCheck,
-    GithubLogo,
-    ArrowRight,
-    Check,
-    Minus,
-    QrCode,
-    ChatsCircle,
-    ClockCounterClockwise,
-    X,
-  } from 'phosphor-svelte';
+  import { api } from '#lib/api';
+  import { forgetRoom, recentRooms as loadRecentRooms, reconcileRecentRooms, type RecentRoom } from '#lib/recentRooms';
+  import KoalaSyncPromo from '#lib/KoalaSyncPromo.svelte';
+  import LiveDemo from '#lib/LiveDemo.svelte';
+  import { errorText, t } from '#lib/i18n';
+  import { parseYouTubeInput } from '#lib/room';
+  import Compass from 'phosphor-svelte/lib/Compass';
+  import Broadcast from 'phosphor-svelte/lib/Broadcast';
+  import InfinityIcon from 'phosphor-svelte/lib/Infinity';
+  import UserCircle from 'phosphor-svelte/lib/UserCircle';
+  import FilmSlate from 'phosphor-svelte/lib/FilmSlate';
+  import ListPlus from 'phosphor-svelte/lib/ListPlus';
+  import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
+  import GithubLogo from 'phosphor-svelte/lib/GithubLogo';
+  import ArrowRight from 'phosphor-svelte/lib/ArrowRight';
+  import Check from 'phosphor-svelte/lib/Check';
+  import Minus from 'phosphor-svelte/lib/Minus';
+  import QrCode from 'phosphor-svelte/lib/QrCode';
+  import ChatsCircle from 'phosphor-svelte/lib/ChatsCircle';
+  import ClockCounterClockwise from 'phosphor-svelte/lib/ClockCounterClockwise';
+  import X from 'phosphor-svelte/lib/X';
   let roomCode = '';
   let creating = false;
   let error = '';
@@ -32,7 +30,6 @@
   let recentRooms: RecentRoom[] = [];
   let roomPreviews = new Map<string, { participants: number; status: string; position: number; thumbnail: string }>();
   onMount(async () => {
-    // App shortcut ("Create a room") from the installed PWA.
     if (new URLSearchParams(location.search).get('create') === '1') {
       history.replaceState(history.state, '', '/');
       void createRoom();
@@ -50,8 +47,6 @@
       // Local shortcuts remain useful while the server is temporarily unavailable.
     }
   });
-  // `add` is a YouTube link to start the new room with, so pasting a video on the
-  // start page is a one-step party.
   async function createRoom(add = '') {
     creating = true;
     error = '';
@@ -62,7 +57,7 @@
         await navigator.clipboard.writeText(`${location.origin}/room/${room.id}`);
         copied = true;
       } catch {
-        /* clipboard blocked — the room page will prompt to copy manually */
+        /* clipboard blocked */
       }
       try {
         sessionStorage.setItem('koalaparty.created', JSON.stringify({ id: room.id.toUpperCase(), copied }));
@@ -110,10 +105,10 @@
     <h1>{$t('home.headline1')}<br /><span>{$t('home.headline2')}</span></h1>
     <p class="lede">{$t('home.lede')}</p>
     <div class="actions">
-      <button type="button" onclick={() => createRoom()} disabled={creating}>
-        {creating ? $t('home.creating') : $t('home.create')}<ArrowRight size={18} weight="bold" />
+      <button type="button" class="hero-cta" onclick={() => createRoom()} disabled={creating}>
+        {creating ? $t('home.creating') : $t('home.create')}<ArrowRight size={17} weight="bold" />
       </button>
-      <a class="button secondary" href="/discover"><Compass size={18} weight="bold" />{$t('home.browse')}</a>
+      <a class="button secondary hero-cta" href="/discover"><Compass size={17} weight="bold" />{$t('home.browse')}</a>
     </div>
     <p class="warning">{$t('home.anonWarning')}</p>
   </section>
@@ -140,14 +135,14 @@
             ? $t('home.create')
             : parseYouTubeInput(roomCode).videos.length || parseYouTubeInput(roomCode).playlistId
               ? $t('home.startWithVideo')
-              : $t('home.join')}<ArrowRight size={17} weight="bold" />
+              : $t('home.join')}<ArrowRight size={16} weight="bold" />
       </button>
     </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="signals">
-      <span><Broadcast size={15} weight="bold" />{$t('home.signalSync')}</span><span>
-        <InfinityIcon size={15} weight="bold" />{$t('home.signalPermanent')}
-      </span><span><UserCircle size={15} weight="bold" />{$t('home.signalAccount')}</span>
+      <span><Broadcast size={14} weight="bold" />{$t('home.signalSync')}</span><span>
+        <InfinityIcon size={14} weight="bold" />{$t('home.signalPermanent')}
+      </span><span><UserCircle size={14} weight="bold" />{$t('home.signalAccount')}</span>
     </div>
   </aside>
 </main>
@@ -155,7 +150,7 @@
   <section class="recent" aria-labelledby="recent-rooms-title">
     <div class="section-heading">
       <div>
-        <span class="eyebrow"><ClockCounterClockwise size={15} weight="bold" />{$t('home.recentEyebrow')}</span>
+        <span class="eyebrow"><ClockCounterClockwise size={14} weight="bold" />{$t('home.recentEyebrow')}</span>
         <h2 id="recent-rooms-title">{$t('home.recentTitle')}</h2>
       </div>
     </div>
@@ -174,13 +169,13 @@
               </span>{/if}
           </a>
           <button
-            class="icon-button secondary"
+            class="ghost icon-button forget-btn"
             type="button"
             aria-label={$t('home.forgetRoom', { room: room.label })}
             title={$t('home.forget')}
             onclick={() => (recentRooms = forgetRoom(room.id))}
           >
-            <X size={16} weight="bold" />
+            <X size={15} weight="bold" />
           </button>
         </article>
       {/each}
@@ -193,15 +188,15 @@
     <h2 id="showcase-title">{$t('home.showcaseTitle')}</h2>
     <ol class="steps">
       <li>
-        <span class="step-icon"><ListPlus size={22} weight="duotone" /></span>
+        <span class="step-icon"><ListPlus size={20} weight="duotone" /></span>
         <div><b>{$t('home.step1')}</b><span>{$t('home.step1Body')}</span></div>
       </li>
       <li>
-        <span class="step-icon"><QrCode size={22} weight="duotone" /></span>
+        <span class="step-icon"><QrCode size={20} weight="duotone" /></span>
         <div><b>{$t('home.step2')}</b><span>{$t('home.step2Body')}</span></div>
       </li>
       <li>
-        <span class="step-icon"><ChatsCircle size={22} weight="duotone" /></span>
+        <span class="step-icon"><ChatsCircle size={20} weight="duotone" /></span>
         <div><b>{$t('home.step3')}</b><span>{$t('home.step3Body')}</span></div>
       </li>
     </ol>
@@ -223,26 +218,26 @@
       >
         <span role="rowheader">{$t(`home.compare.${row}`)}</span>
         <span role="cell" class="yes">
-          <Check size={18} weight="bold" /><span class="sr-only">{$t('home.yes')}</span>
+          <Check size={17} weight="bold" /><span class="sr-only">{$t('home.yes')}</span>
         </span>
         <span role="cell" class="other">
-          <Minus size={18} weight="bold" /><small>{$t(`home.compare.${row}.others`)}</small>
+          <Minus size={17} weight="bold" /><small>{$t(`home.compare.${row}.others`)}</small>
         </span>
       </div>{/each}
   </div>
 </section>
 <section class="features">
   <article>
-    <FilmSlate size={24} weight="duotone" /><b>{$t('home.feature1')}</b><span>{$t('home.feature1Body')}</span>
+    <FilmSlate size={22} weight="duotone" /><b>{$t('home.feature1')}</b><span>{$t('home.feature1Body')}</span>
   </article>
   <article>
-    <ListPlus size={24} weight="duotone" /><b>{$t('home.feature2')}</b><span>{$t('home.feature2Body')}</span>
+    <ListPlus size={22} weight="duotone" /><b>{$t('home.feature2')}</b><span>{$t('home.feature2Body')}</span>
   </article>
   <article>
-    <ShieldCheck size={24} weight="duotone" /><b>{$t('home.feature3')}</b><span>{$t('home.feature3Body')}</span>
+    <ShieldCheck size={22} weight="duotone" /><b>{$t('home.feature3')}</b><span>{$t('home.feature3Body')}</span>
   </article>
   <article>
-    <GithubLogo size={24} weight="duotone" /><b>{$t('home.feature4')}</b><span>{$t('home.feature4Body')}</span>
+    <GithubLogo size={22} weight="duotone" /><b>{$t('home.feature4')}</b><span>{$t('home.feature4Body')}</span>
   </article>
 </section>
 <KoalaSyncPromo />
@@ -251,134 +246,132 @@
   .landing {
     position: relative;
     overflow: clip;
-    max-width: 1180px;
+    max-width: 1120px;
     margin: auto;
-    padding: clamp(3rem, 9vw, 8rem) clamp(1rem, 4vw, 3rem);
+    padding: clamp(2.8rem, 8vw, 6.5rem) clamp(1rem, 4vw, 2.5rem);
     display: grid;
-    grid-template-columns: 1.15fr 0.75fr;
-    gap: clamp(2rem, 7vw, 7rem);
+    grid-template-columns: 1.15fr 0.78fr;
+    gap: clamp(2rem, 6vw, 5.5rem);
     align-items: center;
-    min-height: min(760px, calc(100svh - 76px));
+    min-height: min(680px, calc(100svh - 60px));
   }
   .hero,
   .join {
-    animation: revealUp 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: kp-fade-up 520ms var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
   }
   .join {
-    animation-delay: 0.08s;
-  }
-  @keyframes revealUp {
-    from {
-      opacity: 0;
-      transform: translateY(18px);
-    }
+    animation-delay: 70ms;
   }
   .hero-glow {
     position: absolute;
-    inset: -20% -10% auto -10%;
+    inset: -25% -10% auto -10%;
     height: 60%;
     z-index: -1;
     pointer-events: none;
-    background:
-      radial-gradient(40% 55% at 20% 30%, color-mix(in srgb, var(--accent-primary) 24%, transparent), transparent 70%),
-      radial-gradient(35% 50% at 80% 20%, color-mix(in srgb, var(--accent-hover) 20%, transparent), transparent 70%);
-    filter: blur(28px);
-    opacity: 0.9;
-    animation: heroDrift 16s ease-in-out infinite alternate;
-  }
-  @keyframes heroDrift {
-    from {
-      transform: translate3d(-2%, -1%, 0) scale(1);
-    }
-    to {
-      transform: translate3d(3%, 2%, 0) scale(1.08);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .hero-glow {
-      animation: none;
-    }
+    background: radial-gradient(
+      42% 55% at 24% 34%,
+      color-mix(in srgb, var(--accent-primary) 14%, transparent),
+      transparent 72%
+    );
+    filter: blur(42px);
+    opacity: 0.85;
   }
   .eyebrow {
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-size: 0.75rem;
-    font-weight: 800;
+    letter-spacing: 0.1em;
+    font-size: 0.72rem;
+    font-weight: 760;
     color: var(--accent-primary);
-    margin-bottom: 1rem;
+    margin-bottom: 0.9rem;
   }
   .hero h1 {
-    font-size: clamp(3rem, 7vw, 6.3rem);
-    margin-bottom: 1.3rem;
+    font-size: clamp(2.75rem, 6.4vw, 5.2rem);
+    font-weight: 820;
+    letter-spacing: -0.04em;
+    line-height: 1.02;
+    margin-bottom: 1.1rem;
   }
   .hero h1 span {
     color: var(--accent-primary);
   }
   .lede {
-    max-width: 650px;
-    font-size: clamp(1.05rem, 2vw, 1.35rem);
+    max-width: 560px;
+    font-size: clamp(1rem, 1.7vw, 1.18rem);
     color: var(--text-secondary);
     line-height: 1.6;
   }
   .actions {
     display: flex;
-    gap: 0.75rem;
+    gap: 0.65rem;
     flex-wrap: wrap;
-    margin: 2rem 0;
+    margin: 1.8rem 0 1.4rem;
+  }
+  .hero-cta {
+    padding: 0.72rem 1.2rem;
+    font-size: 0.94rem;
+    border-radius: 999px;
   }
   .warning {
-    font-size: 0.85rem;
-    color: var(--warning);
-    max-width: 570px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    max-width: 520px;
   }
   .join {
-    padding: clamp(1.4rem, 4vw, 2.4rem);
+    padding: clamp(1.4rem, 3vw, 2rem);
     position: relative;
     overflow: hidden;
     min-width: 0;
     border-radius: var(--radius-lg);
-    box-shadow: 0 28px 80px color-mix(in srgb, var(--accent-primary) 13%, transparent);
+    box-shadow: var(--shadow-panel);
     transition:
-      transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-      box-shadow 0.3s ease;
+      border-color 220ms ease,
+      box-shadow 220ms ease;
   }
   .join:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 34px 90px color-mix(in srgb, var(--accent-primary) 19%, transparent);
+    border-color: var(--border-strong);
+  }
+  .join h2 {
+    font-size: 1.2rem;
+    margin-bottom: 0.35rem;
+  }
+  .join .muted {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin-bottom: 1.2rem;
   }
   .room-mark {
     display: block;
-    width: 4rem;
-    height: 4rem;
+    width: 3rem;
+    height: 3rem;
     object-fit: contain;
-    margin-bottom: 1rem;
+    margin-bottom: 0.85rem;
   }
   .join form {
     display: grid;
-    gap: 1rem;
+    gap: 0.85rem;
   }
   .signals {
     border-top: 1px solid var(--border-subtle);
-    margin-top: 1.8rem;
-    padding-top: 1rem;
+    margin-top: 1.4rem;
+    padding-top: 0.9rem;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem 1rem;
+    gap: 0.5rem 0.9rem;
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
   }
   .signals span {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
   }
   .signals :global(svg) {
     color: var(--accent-primary);
   }
   .showcase {
-    max-width: 1180px;
+    max-width: 1120px;
     margin: 0 auto 4.5rem;
-    padding: 0 clamp(1rem, 4vw, 3rem);
+    padding: 0 clamp(1rem, 4vw, 2.5rem);
     display: grid;
     grid-template-columns: 0.8fr 1.2fr;
     gap: clamp(1.5rem, 5vw, 4rem);
@@ -386,49 +379,51 @@
   }
   .showcase h2,
   .compare h2 {
-    font-size: clamp(1.6rem, 3.4vw, 2.4rem);
-    margin: 0.3rem 0 1.2rem;
+    font-size: clamp(1.5rem, 3vw, 2.15rem);
+    letter-spacing: -0.03em;
+    margin: 0.2rem 0 1rem;
   }
   .steps {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
-    gap: 1.1rem;
+    gap: 1rem;
   }
   .steps li {
     display: flex;
-    gap: 0.9rem;
+    gap: 0.85rem;
     align-items: flex-start;
   }
   .steps li div {
     display: grid;
-    gap: 0.2rem;
+    gap: 0.18rem;
   }
   .steps li span:not(.step-icon) {
     color: var(--text-muted);
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     line-height: 1.5;
   }
   .step-icon {
     flex: 0 0 auto;
-    width: 2.6rem;
-    height: 2.6rem;
+    width: 2.35rem;
+    height: 2.35rem;
     display: grid;
     place-content: center;
-    border-radius: 12px;
+    border-radius: var(--radius-sm);
     background: var(--accent-muted);
     color: var(--accent-primary);
   }
   .compare {
-    max-width: 860px;
+    max-width: 820px;
     margin: 0 auto 4.5rem;
-    padding: 0 clamp(1rem, 4vw, 3rem);
+    padding: 0 clamp(1rem, 4vw, 2.5rem);
     text-align: center;
   }
   .compare > p {
-    margin: 0 auto 1.5rem;
-    max-width: 38rem;
+    margin: 0 auto 1.4rem;
+    max-width: 36rem;
+    font-size: 0.94rem;
   }
   .compare-table {
     text-align: left;
@@ -442,12 +437,17 @@
     grid-template-columns: minmax(0, 1.4fr) 0.6fr minmax(0, 1fr);
     align-items: center;
     gap: 0.8rem;
-    padding: 0.75rem 1.1rem;
+    padding: 0.7rem 1.05rem;
     border-top: 1px solid var(--border-subtle);
+    font-size: 0.9rem;
   }
   .compare-table .row.head {
     border-top: 0;
-    font-weight: 800;
+    font-weight: 720;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
     background: var(--surface-elevated);
   }
   .compare-table .yes {
@@ -471,9 +471,9 @@
     white-space: nowrap;
   }
   .features {
-    max-width: 1180px;
+    max-width: 1120px;
     margin: 0 auto 4rem;
-    padding: 0 clamp(1rem, 4vw, 3rem);
+    padding: 0 clamp(1rem, 4vw, 2.5rem);
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 1px;
@@ -483,50 +483,49 @@
     overflow: hidden;
   }
   .recent {
-    max-width: 1180px;
-    margin: 0 auto 3rem;
-    padding: 0 clamp(1rem, 4vw, 3rem);
+    max-width: 1120px;
+    margin: 0 auto 3.5rem;
+    padding: 0 clamp(1rem, 4vw, 2.5rem);
   }
   .section-heading {
     display: flex;
     align-items: end;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    margin-bottom: 0.9rem;
   }
   .section-heading .eyebrow {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    margin-bottom: 0.35rem;
+    gap: 0.35rem;
+    margin-bottom: 0.25rem;
   }
   .section-heading h2 {
     margin: 0;
+    font-size: 1.35rem;
   }
   .recent-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 0.65rem;
   }
   .recent-room {
     position: relative;
     padding: 0;
     overflow: hidden;
     transition:
-      transform 0.22s ease,
-      border-color 0.22s ease,
-      box-shadow 0.22s ease;
+      transform 220ms var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+      border-color 180ms ease;
   }
   .recent-room:hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle));
-    box-shadow: 0 20px 45px color-mix(in srgb, var(--accent-primary) 12%, transparent);
   }
   .recent-room > a {
     display: grid;
-    gap: 0.35rem;
-    min-height: 128px;
-    padding: 1.2rem 3rem 1.2rem 1.2rem;
+    gap: 0.3rem;
+    min-height: 116px;
+    padding: 1rem 2.6rem 1rem 1.05rem;
     color: inherit;
     text-decoration: none;
   }
@@ -535,51 +534,50 @@
   }
   .room-code {
     color: var(--text-muted);
-    font-family: monospace;
-    font-size: 0.72rem;
-    letter-spacing: 0.06em;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
   }
   .recent-title {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     line-height: 1.4;
   }
   .recent-meta {
     color: var(--accent-primary);
-    font-size: 0.75rem;
-    font-weight: 700;
+    font-size: 0.74rem;
+    font-weight: 660;
   }
-  .recent-room .icon-button {
+  .forget-btn {
     position: absolute;
-    top: 0.7rem;
-    right: 0.7rem;
+    top: 0.55rem;
+    right: 0.55rem;
+    padding: 0.35rem;
+    color: var(--text-muted);
   }
   .features article {
     background: var(--surface-panel);
-    padding: 1.5rem;
+    padding: 1.35rem;
     display: grid;
-    gap: 0.5rem;
-    transition:
-      background 0.2s ease,
-      transform 0.2s ease;
+    gap: 0.42rem;
+    transition: background-color 180ms ease;
   }
   .features article:hover {
     background: var(--surface-hover);
-    transform: translateY(-3px);
   }
   .features article :global(svg) {
     color: var(--accent-primary);
-    margin-bottom: 0.2rem;
+    margin-bottom: 0.15rem;
   }
   .features span {
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     line-height: 1.5;
   }
   @media (max-width: 800px) {
     .landing {
       grid-template-columns: minmax(0, 1fr);
-      padding-top: 3rem;
+      padding-top: 2.2rem;
       min-height: auto;
     }
     .landing > * {
@@ -606,11 +604,11 @@
   }
   @media (max-width: 480px) {
     .landing {
-      padding-top: 2rem;
-      gap: 1.5rem;
+      padding-top: 1.6rem;
+      gap: 1.4rem;
     }
     .hero h1 {
-      font-size: clamp(2.55rem, 15vw, 4rem);
+      font-size: clamp(2.35rem, 14vw, 3.6rem);
     }
     .join {
       border-radius: var(--radius-md);

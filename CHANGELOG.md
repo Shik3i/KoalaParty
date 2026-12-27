@@ -2,6 +2,28 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
+## [0.19.0] - 2026-12-27
+
+### Added
+
+- **Tactile motion & micro-interaction system (`motion.css`, `motion.ts`):** Every button, link button, and menu summary now plays a subtle spring press rebound with a personality-matched icon micro-animation (settings gear turn, sync/shuffle spin, invite/send/skip nudge, vote/save hop, bell/delete wiggle, sparkle twinkle, sleep/theme rock, emoji hop) via a single lightweight delegated listener, fully respecting `prefers-reduced-motion`.
+- **SQLite performance indexes (`012_indexes.sql`):** Added indexes for maintenance cleanup (`room_events(created_at)`, `sessions(expires_at)`, `rooms(deleted_at, last_active_at)`), room library lookups (`room_members(identity_id)`), media references (`room_queue_items(media_id)`, `playback_states(current_media_id)`), and admin reports (`room_reports(resolved_at, created_at DESC)`).
+
+### Changed
+
+- **Minimalist modern GUI redesign:** Removed the busy background grid (and kept OLED dark mode pure `#000000`), tightened radii/shadows/borders across `tokens.css` and `base.css`, compacted the site header with a single Appearance popover (theme mode + design picker) while keeping the language switcher directly reachable, grouped `PlayerBar` controls with a hairline divider and active-state dots, switched room side tabs to underline indicators, refined `RoomHeader`, `AddBar`, `QueuePanel`, `ChatPanel`, `PeoplePanel`, `SettingsPanel` (custom spring toggle switches), `AmbilightPopover`, `SleepTimerPopover`, and the landing page without removing any functionality.
+- **Much faster frontend builds & cleaner SvelteKit 3 setup:** Converted all 19 `phosphor-svelte` barrel imports to direct `phosphor-svelte/lib/*` subpath imports (build time dropped from ~13.2s / 3,266 SSR transforms to ~1.4s / 311 transforms) and migrated `$lib/*` to Node subpath imports (`#lib/*`), eliminating SvelteKit's `config_option_deprecated_alias` and `tsconfig_invalid` warnings.
+- **CI & release alignment:** Aligned `.github/workflows/ci.yml` and `.github/workflows/release.yml` with the pinned `Dockerfile` runtime versions (`go 1.27.5`, `node 26`).
+- **Repo hygiene:** Added `.codeql-scan/` to `.gitignore`.
+
+### Fixed
+
+- **SponsorBlock skip & jump-back loop:** Eliminated the chain of sync bugs that caused SponsorBlock skips to bounce viewers backwards in a loop. All programmatic seeks now track a settling window (`resolveProgrammaticSeek` in `playerSync.ts`) so YouTube keyframe snaps no longer emit phantom local user seeks back into the sponsor segment; overlapping/adjacent segments are merged atomically on both client and server (`mergeSponsorSegments`, `mergedSponsorEnd`); segments have per-segment cooldown deduplication that clears only on genuine rewind; skips clamp to video duration and only trigger while both player and server are playing past any countdown; duplicate in-flight `seekTo()` calls are suppressed; hard drift seeks respect a cooldown; and rejected `player.sponsor_skip` calls trigger a clean resync when no winning snapshot arrived.
+- **Volume slider could not reach 0% or 100%:** Global `input` border/padding rules in `base.css` were squeezing the compact range slider inside a bordered box with ~25px of dead horizontal padding. Scoped base input styles away from `range`, `checkbox`, `radio`, and `color`, built a custom edge-to-edge volume track with live fill, and restored `lastNonZeroVolume` when unmuting after dragging to `0` (with synced `aria-label`/`title`).
+- **Room & UI bugs from fullstack audit:** Fixed the dead "Play next now" button (`caps['queue.skip']`), chat notification sounds stopping after 200 messages (ID tracking instead of array length), sleep timer leaking across route changes (and guarded by `playback.play_pause`), stale `roomId` on direct room-to-room navigation, skipped `seenEvents` updates on fullscreen exit, synchronous `URL.revokeObjectURL()` on downloads, unprotected `mediaSession.setActionHandler` teardown, `QueuePanel` loop button layout, `content-visibility: auto` clipping `position: fixed` room menus, admin tab hover contrast and checkbox sizing, mobile wrapping on `account`/`login`/`register`/`admin`/`SettingsPanel`, and ArrowLeft/ArrowRight guards inside sliders/radiogroups.
+- **Backend security, reliability & performance:** Fixed rate limiter global map wipe & added IPv6 `/64` bucketing; bounded Argon2id concurrency with a semaphore and consolidated hash/verify helpers; added `X-Frame-Options: DENY` and conditional HSTS headers; rate-limited `/api/discover`; added constant-time CSRF comparison; fixed UTF-8 rune truncation for video titles; broadcast admin `delistReport` access updates; cached `index.html` in memory; eliminated the `adminStats` N+1 query and redundant last-disconnect snapshots; added `broadcastExcept` to stop duplicate initial snapshots; added timeouts on WebSocket disconnect DB cleanup; included queue item `duration` in room snapshots; honored `queue_loop` on `queue.vote_skip` with `maxQueueItems` protection; logged maintenance errors with `rowid DESC` tie-breaker and `AND deleted_at IS NULL`; and added missing `rows.Err()` checks.
+- **Auth client retry bug:** `api()` now retries HTTP 401 only for `authentication_required` instead of doubling wrong-password requests.
+
 ## [0.18.2] - 2026-12-06
 
 ### Fixed

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { errorText, locale, t, type MessageKey } from '$lib/i18n';
+  import { errorText, locale, t, type MessageKey } from '#lib/i18n';
   import { onMount } from 'svelte';
-  import { api, establish } from '$lib/api';
+  import { api, establish } from '#lib/api';
 
   type Room = {
     id: string;

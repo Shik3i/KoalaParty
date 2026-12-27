@@ -1,0 +1,293 @@
+/* KoalaParty Motion & Playful Micro-Interaction System
+ * Subtle, tactile spring physics on every button press, paired with
+ * gentle icon micro-animations so the interface feels alive without noise.
+ */
+
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  --dur-press: 340ms;
+}
+
+/* Global keyframe library ------------------------------------------------- */
+@keyframes kp-icon-pop {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(0.82);
+  }
+  68% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes kp-icon-nudge-right {
+  0% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(4px) scale(1.06);
+  }
+  70% {
+    transform: translateX(-1px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes kp-icon-spin-quarter {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  45% {
+    transform: rotate(75deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(90deg) scale(1);
+  }
+}
+
+@keyframes kp-icon-spin-full {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes kp-icon-wiggle {
+  0% {
+    transform: rotate(0deg);
+  }
+  22% {
+    transform: rotate(-14deg) scale(1.08);
+  }
+  50% {
+    transform: rotate(12deg) scale(1.08);
+  }
+  76% {
+    transform: rotate(-6deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes kp-icon-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  32% {
+    transform: translateY(-4px) scale(1.16) rotate(-8deg);
+  }
+  64% {
+    transform: translateY(1px) scale(0.95) rotate(3deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes kp-icon-twinkle {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  38% {
+    transform: scale(1.24) rotate(18deg);
+  }
+  70% {
+    transform: scale(0.92) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes kp-icon-rock {
+  0% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-18deg) scale(1.08);
+  }
+  70% {
+    transform: rotate(10deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes kp-press-burst {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-primary) 34%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent-primary) 0%, transparent);
+  }
+}
+
+@keyframes kp-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kp-popover-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kp-btn-spring {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.94);
+  }
+  72% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes kp-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(0.88);
+  }
+}
+
+/* Universal tactile button & summary press feedback ----------------------- */
+:is(button, .button, summary):not(:disabled):not(.modal-scrim):not(.no-spring) {
+  transform-origin: center;
+}
+
+/* Subtle spring rebound played on every click/tap via delegated .kp-pressed */
+:is(button, .button, summary).kp-pressed:not(:disabled):not(.modal-scrim):not(.no-spring) {
+  will-change: transform;
+  animation:
+    kp-btn-spring var(--dur-press) var(--ease-spring),
+    kp-press-burst 380ms var(--ease-smooth);
+}
+
+/* Subtle icon readiness & playful press animation on EVERY button icon */
+:is(button, .button, summary):not(:disabled) > svg {
+  flex: 0 0 auto;
+  transition: transform 200ms var(--ease-spring);
+  transform-origin: center;
+}
+
+:is(button, .button, summary):not(:disabled):hover > svg {
+  transform: scale(1.09);
+}
+
+:is(button, .button, summary):not(:disabled):active > svg {
+  transform: scale(0.86);
+}
+
+:is(button, .button, summary).kp-pressed:not(:disabled) > svg {
+  animation: kp-icon-pop 380ms var(--ease-spring);
+}
+
+/* Semantic icon personality overrides (data-anim set automatically or inline) */
+:is(button, .button, summary)[data-kp-anim='spin'].kp-pressed > svg {
+  animation: kp-icon-spin-full 520ms var(--ease-smooth);
+}
+:is(button, .button, summary)[data-kp-anim='gear']:not(:disabled):hover > svg {
+  transform: rotate(35deg) scale(1.06);
+}
+:is(button, .button, summary)[data-kp-anim='gear'].kp-pressed > svg {
+  animation: kp-icon-spin-quarter 420ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='nudge']:not(:disabled):hover > svg {
+  transform: translateX(3px);
+}
+:is(button, .button, summary)[data-kp-anim='nudge'].kp-pressed > svg {
+  animation: kp-icon-nudge-right 360ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='hop']:not(:disabled):hover > svg {
+  transform: translateY(-2px) scale(1.12);
+}
+:is(button, .button, summary)[data-kp-anim='hop'].kp-pressed > svg {
+  animation: kp-icon-hop 400ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='wiggle']:not(:disabled):hover > svg {
+  transform: rotate(-10deg) scale(1.08);
+}
+:is(button, .button, summary)[data-kp-anim='wiggle'].kp-pressed > svg {
+  animation: kp-icon-wiggle 440ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='twinkle']:not(:disabled):hover > svg {
+  transform: rotate(16deg) scale(1.14);
+}
+:is(button, .button, summary)[data-kp-anim='twinkle'].kp-pressed > svg {
+  animation: kp-icon-twinkle 460ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='rock']:not(:disabled):hover > svg {
+  transform: rotate(-14deg) scale(1.08);
+}
+:is(button, .button, summary)[data-kp-anim='rock'].kp-pressed > svg {
+  animation: kp-icon-rock 460ms var(--ease-spring);
+}
+:is(button, .button, summary)[data-kp-anim='emoji'].kp-pressed {
+  animation: kp-icon-hop 420ms var(--ease-spring);
+}
+
+/* Open details menus & popovers glide smoothly in */
+details[open] > .menu {
+  animation: kp-menu-in 180ms var(--ease-out-expo) both;
+  transform-origin: top right;
+}
+
+/* Respect reduced motion strictly */
+@media (prefers-reduced-motion: reduce) {
+  :is(button, .button, summary).kp-pressed:not(:disabled):not(.modal-scrim),
+  :is(button, .button, summary).kp-pressed:not(:disabled) > svg,
+  details[open] > .menu {
+    animation: none !important;
+  }
+  :is(button, .button, summary):not(:disabled):hover > svg,
+  :is(button, .button, summary):not(:disabled):active > svg {
+    transform: none !important;
+  }
+}

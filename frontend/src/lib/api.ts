@@ -93,6 +93,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   };
   let r = await request();
   if (r.status === 401) {
+    const problem = await problemDetails(r);
+    if (problem.code !== 'authentication_required') {
+      throw new ApiError(401, problem.message, problem.code, r.headers.get('X-Request-ID') ?? logicalRequestId);
+    }
     principal = null;
     p = await establish();
     r = await request();
