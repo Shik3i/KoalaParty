@@ -20,22 +20,34 @@ export function offsetFromSamples(samples: ClockSample[]): number | null {
   return Math.round(best.serverNow - midpoint);
 }
 
+const defaultClockNow = () => Date.now();
+
 export async function measureClockOffset(
   fetchImpl: typeof fetch = fetch,
-  now: () => number = () => Date.now(),
+  now: () => number = defaultClockNow,
   count = 4,
 ): Promise<number | null> {
+  const useMonotonic = now === defaultClockNow && typeof performance !== 'undefined';
   const samples: ClockSample[] = [];
   for (let i = 0; i < count; i++) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 2_500) : null;
     try {
-      const sentAt = now();
-      const response = await fetchImpl('/api/time', { cache: 'no-store' });
-      const receivedAt = now();
+      const sentWall = now();
+      const sentPerf = useMonotonic ? performance.now() : null;
+      const response = await fetchImpl('/api/time', {
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      const rtt = sentPerf !== null ? Math.max(0, performance.now() - sentPerf) : null;
+      const receivedAt = rtt !== null ? sentWall + rtt : now();
       if (!response.ok) continue;
       const body = (await response.json()) as { now?: number };
-      if (typeof body.now === 'number') samples.push({ sentAt, receivedAt, serverNow: body.now });
+      if (typeof body.now === 'number') samples.push({ sentAt: sentWall, receivedAt, serverNow: body.now });
     } catch {
       /* A failed probe only lowers the sample count. */
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
   return offsetFromSamples(samples);

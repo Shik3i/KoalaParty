@@ -47,7 +47,8 @@ export function initialAmbilight(): AmbilightConfig {
       ? (parsed.mode as AmbilightMode)
       : DEFAULT_AMBILIGHT.mode;
     const color =
-      typeof parsed.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(parsed.color)
+      typeof parsed.color === 'string' &&
+      /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(parsed.color)
         ? parsed.color
         : DEFAULT_AMBILIGHT.color;
     const intensity =
@@ -176,7 +177,8 @@ const paletteCache = new Map<string, Promise<[string, string, string, string]>>(
  * are cached per URL, so slider drags or re-renders never refetch the image.
  */
 export function extractPalette(url: string, seed = 'default'): Promise<[string, string, string, string]> {
-  if (typeof window === 'undefined' || !url) return Promise.resolve(generatePaletteFromSeed(seed));
+  if (typeof window === 'undefined' || !url || !/^https?:\/\//i.test(url))
+    return Promise.resolve(generatePaletteFromSeed(seed));
   const cached = paletteCache.get(url);
   if (cached) return cached;
 
@@ -185,7 +187,10 @@ export function extractPalette(url: string, seed = 'default'): Promise<[string, 
     img.crossOrigin = 'anonymous';
     img.decoding = 'async';
 
-    const fallback = () => resolve(generatePaletteFromSeed(seed || url));
+    const fallback = (evict = false) => {
+      if (evict) paletteCache.delete(url);
+      resolve(generatePaletteFromSeed(seed || url));
+    };
 
     img.onload = () => {
       try {
@@ -195,16 +200,16 @@ export function extractPalette(url: string, seed = 'default'): Promise<[string, 
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return fallback();
+        if (!ctx) return fallback(false);
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
         resolve(quadrantPalette(ctx.getImageData(0, 0, width, height).data, width, height));
       } catch {
-        fallback();
+        fallback(false);
       }
     };
 
-    img.onerror = fallback;
+    img.onerror = () => fallback(true);
     img.src = url;
   });
   paletteCache.set(url, result);

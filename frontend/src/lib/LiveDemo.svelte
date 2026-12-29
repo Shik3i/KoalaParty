@@ -55,7 +55,11 @@
       case 'toast': {
         const toast = { id: ++seq, badge: step.badge, name: step.name, text: step.text };
         toasts = [...toasts, toast].slice(-2);
-        setTimeout(() => (toasts = toasts.filter((item) => item.id !== toast.id)), 2600);
+        const id = setTimeout(() => {
+          innerTimers.delete(id);
+          toasts = toasts.filter((item) => item.id !== toast.id);
+        }, 2600);
+        innerTimers.add(id);
         break;
       }
       case 'chat':
@@ -64,13 +68,22 @@
       case 'react': {
         const item = { id: ++seq, emoji: step.emoji, x: 8 + Math.round(Math.random() * 30) };
         flying = [...flying, item];
-        setTimeout(() => (flying = flying.filter((entry) => entry.id !== item.id)), 2200);
+        const id = setTimeout(() => {
+          innerTimers.delete(id);
+          flying = flying.filter((entry) => entry.id !== item.id);
+        }, 2200);
+        innerTimers.add(id);
         break;
       }
-      case 'combo':
+      case 'combo': {
         combo = true;
-        setTimeout(() => (combo = false), 1400);
+        const id = setTimeout(() => {
+          innerTimers.delete(id);
+          combo = false;
+        }, 1400);
+        innerTimers.add(id);
         break;
+      }
       case 'reset':
         count = 3;
         playing = false;
@@ -80,6 +93,9 @@
         break;
     }
   }
+
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- non-reactive internal timer cleanup set
+  const innerTimers = new Set<ReturnType<typeof setTimeout>>();
 
   onMount(() => {
     reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,10 +117,12 @@
     };
     run();
     const ticker = setInterval(() => {
-      if (playing) progress = Math.min(100, progress + 0.8);
+      if (playing && document.visibilityState === 'visible') progress = Math.min(100, progress + 0.8);
     }, 100);
     return () => {
       timers.forEach(clearTimeout);
+      innerTimers.forEach(clearTimeout);
+      innerTimers.clear();
       clearInterval(ticker);
     };
   });

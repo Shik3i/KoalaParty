@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,24}$`)
@@ -19,7 +20,8 @@ var dummyPasswordHash = func() string {
 }()
 
 func hashPassword(password string) (string, error) {
-	if len(password) < 10 || len(password) > 128 {
+	length := utf8.RuneCountInString(password)
+	if length < 10 || length > 128 || len(password) > 512 {
 		return "", errors.New("password must be 10 to 128 characters")
 	}
 	return hashArgon2(password, 2)
@@ -39,6 +41,15 @@ func (a *application) register(w http.ResponseWriter, r *http.Request, p princip
 	in.Username = strings.TrimSpace(in.Username)
 	if !usernamePattern.MatchString(in.Username) {
 		problem(w, 400, "invalid_username", "Username must be 3-24 letters, numbers, or underscores.")
+		return
+	}
+	if p.AccountID != "" {
+		problem(w, 409, "username_unavailable", "Username is unavailable or identity is already linked.")
+		return
+	}
+	var existing int
+	if err := a.db.QueryRowContext(r.Context(), "SELECT count(*) FROM accounts WHERE username=?", in.Username).Scan(&existing); err == nil && existing > 0 {
+		problem(w, 409, "username_unavailable", "Username is unavailable or identity is already linked.")
 		return
 	}
 	hash, e := hashPassword(in.Password)
@@ -117,7 +128,7 @@ func (a *application) friends(w http.ResponseWriter, r *http.Request, p principa
 		return
 	}
 	if r.Method == "GET" {
-		rows, e := a.db.Query(`SELECT a.username,f.status,CASE WHEN f.requester_account_id=? THEN 'outgoing' ELSE 'incoming' END FROM friendships f JOIN accounts a ON a.id=CASE WHEN f.requester_account_id=? THEN f.addressee_account_id ELSE f.requester_account_id END WHERE f.requester_account_id=? OR f.addressee_account_id=? ORDER BY f.updated_at DESC`, p.AccountID, p.AccountID, p.AccountID, p.AccountID)
+		rows, e := a.db.Query(`SELECT a.username,f.status,CASE WHEN f.requester_account_id=? THEN 'outgoing' ELSE 'incoming' END FROM friendships f JOIN accounts a ON a.id=CASE WHEN f.requester_account_id=? THEN f.addressee_account_id ELSE f.requester_account_id END WHERE (f.requester_account_id=? OR (f.addressee_account_id=? AND f.status<>'blocked')) ORDER BY f.updated_at DESC`, p.AccountID, p.AccountID, p.AccountID, p.AccountID)
 		if e != nil {
 			problem(w, 500, "database_error", "Could not list friends.")
 			return
@@ -182,7 +193,7 @@ func (a *application) friendAction(w http.ResponseWriter, r *http.Request, p pri
 	username := r.PathValue("username")
 	action := r.PathValue("action")
 	var target string
-	if a.db.QueryRow("SELECT id FROM accounts WHERE username=?", username).Scan(&target) != nil {
+	if a.db.QueryRow("SELECT id FROM accounts WHERE username=?", username).Scan(&target) != nil || target == p.AccountID {
 		problem(w, 404, "account_not_found", "Account was not found.")
 		return
 	}
@@ -193,7 +204,7 @@ func (a *application) friendAction(w http.ResponseWriter, r *http.Request, p pri
 		status := map[string]string{"accept": "accepted", "decline": "declined"}[action]
 		result, e = a.db.Exec("UPDATE friendships SET status=?,updated_at=CURRENT_TIMESTAMP WHERE requester_account_id=? AND addressee_account_id=? AND status='pending'", status, target, p.AccountID)
 	case "remove":
-		result, e = a.db.Exec("DELETE FROM friendships WHERE (requester_account_id=? AND addressee_account_id=?) OR (requester_account_id=? AND addressee_account_id=?)", p.AccountID, target, target, p.AccountID)
+		result, e = a.db.Exec("DELETE FROM friendships WHERE ((requester_account_id=? AND addressee_account_id=?) OR (requester_account_id=? AND addressee_account_id=?)) AND (status<>'blocked' OR requester_account_id=?)", p.AccountID, target, target, p.AccountID, p.AccountID)
 	case "block":
 		tx, txErr := a.db.BeginTx(r.Context(), nil)
 		if txErr == nil {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorText, locale, t } from '#lib/i18n';
+  import { participantNameParts, parseServerDate } from '#lib/room';
   import { onMount } from 'svelte';
   import { api, establish, type Principal } from '#lib/api';
 
@@ -107,7 +108,9 @@
       'delete',
       async () => {
         await api('/api/account', { method: 'DELETE', body: JSON.stringify({ password: deletePassword }) });
-        localStorage.removeItem('koalaparty.identity.v1');
+        try {
+          localStorage.removeItem('koalaparty.identity.v1');
+        } catch {}
         location.href = '/';
       },
       '',
@@ -115,7 +118,7 @@
   }
 
   function date(value: string) {
-    return new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`).toLocaleString($locale);
+    return parseServerDate(value).toLocaleString($locale);
   }
 </script>
 
@@ -131,7 +134,9 @@
       <button onclick={load}>{$t('player.tryAgain')}</button>
     </section>{:else if me}
     <section class="panel card">
-      <div class="avatar">{me.displayName.slice(0, 1).toUpperCase()}</div>
+      <div class="avatar">
+        {participantNameParts(me.displayName).badge || Array.from(me.displayName)[0]?.toUpperCase() || '?'}
+      </div>
       <div>
         <h2>{me.displayName}</h2>
         <p class="muted">{me.accountId ? $t('account.linked') : $t('account.anonymous')}</p>

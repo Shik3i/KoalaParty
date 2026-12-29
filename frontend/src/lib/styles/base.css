@@ -29,6 +29,11 @@ body {
   background-attachment: fixed;
   overflow-x: clip;
 }
+@media (max-width: 900px), (pointer: coarse) {
+  body {
+    background-attachment: scroll;
+  }
+}
 :root[data-design='oled'][data-theme='dark'] body {
   background: var(--surface-page);
 }

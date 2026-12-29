@@ -86,9 +86,11 @@ func verifyArgon2(encoded, secret string) bool {
 	return subtle.ConstantTimeCompare(actual, expected) == 1
 }
 
+var errInvalidSecret = errors.New("secret must be 32 to 256 characters")
+
 func hashSecret(secret string) (string, error) {
 	if len(secret) < 32 || len(secret) > 256 {
-		return "", errors.New("secret must be 32 to 256 characters")
+		return "", errInvalidSecret
 	}
 	return hashArgon2(secret, 1)
 }
@@ -99,7 +101,7 @@ func (a *application) exchangeIdentity(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	in.DisplayName = cleanName(in.DisplayName)
 	nameLength := utf8.RuneCountInString(in.DisplayName)
 	if !uuidPattern.MatchString(in.ID) || nameLength < 1 || nameLength > 32 {
 		problem(w, 400, "invalid_identity", "Invalid identity fields.")
@@ -110,8 +112,20 @@ func (a *application) exchangeIdentity(w http.ResponseWriter, r *http.Request) {
 	err := a.db.QueryRow("SELECT secret_hash,account_id FROM identities WHERE id=?", in.ID).Scan(&stored, &linkedAccount)
 	if errors.Is(err, sql.ErrNoRows) {
 		stored, err = hashSecret(in.Secret)
+		if errors.Is(err, errInvalidSecret) {
+			problem(w, 400, "invalid_identity", "Invalid identity secret.")
+			return
+		}
 		if err == nil {
-			_, err = a.db.Exec("INSERT INTO identities(id,secret_hash,display_name,avatar_seed) VALUES(?,?,?,?)", in.ID, stored, in.DisplayName, in.ID[:8])
+			_, err = a.db.Exec("INSERT OR IGNORE INTO identities(id,secret_hash,display_name,avatar_seed) VALUES(?,?,?,?)", in.ID, stored, in.DisplayName, in.ID[:8])
+			if err == nil {
+				if reErr := a.db.QueryRow("SELECT secret_hash,account_id FROM identities WHERE id=?", in.ID).Scan(&stored, &linkedAccount); reErr == nil && !verifySecret(stored, in.Secret) {
+					problem(w, 401, "invalid_secret", "Identity secret was rejected.")
+					return
+				} else if reErr != nil {
+					err = reErr
+				}
+			}
 		}
 	} else if err == nil && !verifySecret(stored, in.Secret) {
 		problem(w, 401, "invalid_secret", "Identity secret was rejected.")

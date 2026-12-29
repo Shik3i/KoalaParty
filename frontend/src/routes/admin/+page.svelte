@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '#lib/api';
+  import { parseServerDate } from '#lib/room';
 
   interface ActiveRoom {
     roomId: string;
@@ -405,7 +406,7 @@
                 <div class="report-card">
                   <div class="report-meta">
                     <span class="report-badge danger">{report.reason.replace('_', ' ')}</span>
-                    <span class="report-date">Reported {new Date(report.createdAt).toLocaleString()}</span>
+                    <span class="report-date">Reported {parseServerDate(report.createdAt).toLocaleString()}</span>
                   </div>
                   <h3>
                     Room: <a href="/room/{report.roomId}" class="room-link">{report.roomLabel} ({report.roomId})</a>

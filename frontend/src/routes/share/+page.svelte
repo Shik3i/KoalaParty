@@ -12,21 +12,23 @@
 
   // Target of the installed app's share sheet ("Share → KoalaParty") and of the
   // bookmarklet. Android puts the link in `text` or `url` depending on the app.
-  const params = page.url.searchParams;
-  const shared = [params.get('url'), params.get('text'), params.get('title')]
-    .filter((value): value is string => !!value)
-    .join(' ');
-  const parsed = parseYouTubeInput(shared);
-  const link = parsed.videos.length
-    ? parsed.videos
-        .map((video) => `https://youtu.be/${video.videoId}${video.start ? `?t=${video.start}` : ''}`)
-        .join('\n')
-    : parsed.playlistId
-      ? `https://www.youtube.com/playlist?list=${parsed.playlistId}`
-      : '';
-  let rooms: RecentRoom[] = [];
-  let creating = false;
-  let error = '';
+  const params = $derived(page.url.searchParams);
+  const shared = $derived(
+    [params.get('url'), params.get('text'), params.get('title')].filter((value): value is string => !!value).join(' '),
+  );
+  const parsed = $derived(parseYouTubeInput(shared));
+  const link = $derived(
+    parsed.videos.length
+      ? parsed.videos
+          .map((video) => `https://youtu.be/${video.videoId}${video.start ? `?t=${video.start}` : ''}`)
+          .join('\n')
+      : parsed.playlistId
+        ? `https://www.youtube.com/playlist?list=${parsed.playlistId}`
+        : '',
+  );
+  let rooms = $state<RecentRoom[]>([]);
+  let creating = $state(false);
+  let error = $state('');
 
   onMount(() => {
     rooms = loadRecentRooms();

@@ -23,7 +23,7 @@
   import Translate from 'phosphor-svelte/lib/Translate';
   import { LOCALES, locale, setLocale, t, type Locale } from '#lib/i18n';
   import { applyTheme, initialTheme, applyDesign, initialDesign, designs, type Theme, type Design } from '#lib/theme';
-  import { establish, type Principal } from '#lib/api';
+  import { establish, subscribePrincipal, type Principal } from '#lib/api';
   import { installButtonMotion } from '#lib/motion';
 
   let { children } = $props();
@@ -72,6 +72,9 @@
     applyDesign(design);
     handleScroll();
 
+    const unsubscribePrincipal = subscribePrincipal((next) => {
+      principal = next;
+    });
     const onDocClick = (event: MouseEvent) => {
       if (appearanceOpen && appearanceEl && !appearanceEl.contains(event.target as Node)) {
         appearanceOpen = false;
@@ -88,12 +91,16 @@
         principal = await establish();
       } catch {}
       try {
-        const info = (await fetch('/api/version').then((r) => r.json())) as { version?: string };
-        version = info.version ?? '';
+        const res = await fetch('/api/version');
+        if (res.ok) {
+          const info = (await res.json()) as { version?: string };
+          version = info.version ?? '';
+        }
       } catch {}
     })();
 
     return () => {
+      unsubscribePrincipal();
       cleanupMotion();
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onDocKey);

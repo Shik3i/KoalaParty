@@ -143,18 +143,21 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 	var additions []queueAddition
 	var enrichVideoIDs []string
 	var insertAt *int
+	var removeItemID string
 	var conditionalSkipMediaID string
 	var discardSkippedMedia bool
 	var endedPosition, endedDuration float64
 	if c.Type == "queue.add" || c.Type == "queue.play_now" {
 		var in struct {
 			queueAddition
-			Items    []queueAddition `json:"items"`
-			Position *int            `json:"position"`
+			Items        []queueAddition `json:"items"`
+			Position     *int            `json:"position"`
+			RemoveItemID string          `json:"removeItemId"`
 		}
 		if json.Unmarshal(c.Payload, &in) != nil {
 			return snapshot{}, errors.New("invalid YouTube video ID")
 		}
+		removeItemID = in.RemoveItemID
 		additions = in.Items
 		if len(additions) == 0 {
 			additions = []queueAddition{in.queueAddition}
@@ -176,7 +179,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			}
 			insertAt = in.Position
 		}
-	} else if c.Type == "queue.skip" || c.Type == "playback.ended" {
+	} else if c.Type == "queue.skip" || c.Type == "playback.ended" || c.Type == "queue.vote_skip" {
 		var in struct {
 			MediaID        string  `json:"mediaId"`
 			DiscardCurrent bool    `json:"discardCurrent"`
@@ -324,8 +327,15 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			return snapshot{}, errors.New("invalid playback position")
 		}
 		status := "paused"
-		autoPaused := c.Type == "player.pause" && in.Reason == "wait"
+		autoPaused := false
 		startIn := 0
+		if c.Type == "player.pause" && in.Reason == "wait" {
+			var waitEnabled bool
+			var currentStatus string
+			if scanErr := tx.QueryRow(`SELECT r.wait_for_all, p.status FROM rooms r JOIN playback_states p ON p.room_id=r.id WHERE r.id=?`, room).Scan(&waitEnabled, &currentStatus); scanErr == nil && waitEnabled && currentStatus == "playing" {
+				autoPaused = true
+			}
+		}
 		if c.Type == "player.play" {
 			status = "playing"
 			startIn = in.Countdown
@@ -382,7 +392,18 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 				return snapshot{}, e
 			}
 			if duplicate > 0 {
-				continue
+				if c.Type == "queue.play_now" && removeItemID != "" {
+					var queuedMatch int
+					if e = tx.QueryRow("SELECT count(*) FROM room_queue_items WHERE room_id=? AND id=? AND media_id=?", room, removeItemID, mediaID).Scan(&queuedMatch); e != nil {
+						return snapshot{}, e
+					}
+					if queuedMatch == 1 {
+						duplicate = 0
+					}
+				}
+				if duplicate > 0 {
+					continue
+				}
 			}
 			if c.Type == "queue.add" && queueCount+len(added) >= maxQueueItems {
 				full = true
@@ -403,8 +424,21 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			enrichVideoIDs = append(enrichVideoIDs, item.VideoID)
 		}
 		if c.Type == "queue.play_now" {
-			if e = addCurrentToHistory(tx, room); e == nil {
-				e = setCurrentMedia(tx, room, p.IdentityID, "YT"+added[0].VideoID, added[0].Start)
+			if removeItemID != "" {
+				var queuedStart float64
+				if scanErr := tx.QueryRow("SELECT start_seconds FROM room_queue_items WHERE room_id=? AND id=? AND media_id=?", room, removeItemID, "YT"+added[0].VideoID).Scan(&queuedStart); scanErr == nil {
+					if added[0].Start == 0 && queuedStart > 0 {
+						added[0].Start = queuedStart
+					}
+					if _, e = tx.Exec("DELETE FROM room_queue_items WHERE room_id=? AND id=?", room, removeItemID); e == nil {
+						e = resequence(tx, room)
+					}
+				}
+			}
+			if e == nil {
+				if e = addCurrentToHistory(tx, room); e == nil {
+					e = setCurrentMedia(tx, room, p.IdentityID, "YT"+added[0].VideoID, added[0].Start)
+				}
 			}
 			eventType = "media.activated"
 			activatedVideoID = added[0].VideoID
@@ -487,8 +521,12 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			}
 		}
 		if e == nil && in.Pin != "" {
-			_, e = tx.Exec("UPDATE room_queue_items SET pinned=1 WHERE room_id=? AND id=?", room, in.Pin)
+			if _, e = tx.Exec("UPDATE room_queue_items SET pinned=0 WHERE room_id=?", room); e == nil {
+				_, e = tx.Exec("UPDATE room_queue_items SET pinned=1 WHERE room_id=? AND id=?", room, in.Pin)
+			}
 			payload["next"] = true
+		} else if e == nil {
+			_, e = tx.Exec("UPDATE room_queue_items SET pinned=0 WHERE room_id=?", room)
 		}
 	case "queue.shuffle":
 		rows, queryErr := tx.Query("SELECT id FROM room_queue_items WHERE room_id=? ORDER BY random()", room)
@@ -546,8 +584,10 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			eventType = "media.ended"
 			payload["position"] = endedPosition
 			payload["duration"] = endedDuration
-			if _, e = tx.Exec("UPDATE media_items SET duration_seconds=? WHERE id=? AND duration_seconds IS NULL", endedDuration, conditionalSkipMediaID); e != nil {
-				return snapshot{}, e
+			if endedDuration >= 1 {
+				if _, e = tx.Exec("UPDATE media_items SET duration_seconds=? WHERE id=? AND duration_seconds IS NULL", endedDuration, conditionalSkipMediaID); e != nil {
+					return snapshot{}, e
+				}
 			}
 		}
 		var loop bool
@@ -557,14 +597,15 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		}
 		if loop && !discardSkippedMedia {
 			var currentMedia sql.NullString
-			_ = tx.QueryRow("SELECT current_media_id FROM playback_states WHERE room_id=?", room).Scan(&currentMedia)
+			var currentStart float64
+			_ = tx.QueryRow("SELECT current_media_id, coalesce(start_seconds,0) FROM playback_states WHERE room_id=?", room).Scan(&currentMedia, &currentStart)
 			if currentMedia.Valid {
 				var qCount int
 				_ = tx.QueryRow("SELECT count(*) FROM room_queue_items WHERE room_id=?", room).Scan(&qCount)
 				if qCount < maxQueueItems {
 					var pos int
 					_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
-					if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id) VALUES(?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID); e != nil {
+					if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id,start_seconds) VALUES(?,?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID, currentStart); e != nil {
 						return snapshot{}, e
 					}
 				}
@@ -572,8 +613,18 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		}
 		activatedVideoID, e = advanceQueue(tx, room, p.IdentityID)
 	case "queue.vote_skip":
+		var mode string
+		_ = tx.QueryRow("SELECT mode FROM rooms WHERE id=?", room).Scan(&mode)
+		if mode == "host" && role == "member" {
+			return snapshot{}, errDenied
+		}
+		active := a.hub.activeIdentities(room)
+		if !active[p.IdentityID] {
+			return snapshot{}, errDenied
+		}
 		var currentMedia sql.NullString
-		if e = tx.QueryRow("SELECT current_media_id FROM playback_states WHERE room_id=?", room).Scan(&currentMedia); e != nil {
+		var currentStart float64
+		if e = tx.QueryRow("SELECT current_media_id, coalesce(start_seconds,0) FROM playback_states WHERE room_id=?", room).Scan(&currentMedia, &currentStart); e != nil {
 			return snapshot{}, e
 		}
 		if !currentMedia.Valid {
@@ -589,12 +640,12 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		if _, e = tx.Exec("INSERT INTO skip_votes(room_id,media_id,identity_id) VALUES(?,?,?) ON CONFLICT(room_id,identity_id) DO UPDATE SET media_id=excluded.media_id,created_at=CURRENT_TIMESTAMP", room, currentMedia.String, p.IdentityID); e != nil {
 			return snapshot{}, e
 		}
-		var votes int
-		if e = tx.QueryRow("SELECT count(*) FROM skip_votes WHERE room_id=? AND media_id=?", room, currentMedia.String).Scan(&votes); e != nil {
-			return snapshot{}, e
+		votes, countErr := countActiveSkipVotes(tx, room, currentMedia.String, active)
+		if countErr != nil {
+			return snapshot{}, countErr
 		}
 		eventType = "media.skip_voted"
-		if votes >= skipVotesNeeded(a.hub.activeCount(room)) {
+		if votes >= skipVotesNeeded(len(active)) {
 			eventType = "media.vote_skipped"
 			var loop bool
 			_ = tx.QueryRow("SELECT queue_loop FROM rooms WHERE id=?", room).Scan(&loop)
@@ -605,7 +656,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 					if qCount < maxQueueItems {
 						var pos int
 						_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
-						if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id) VALUES(?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID); e != nil {
+						if _, e = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id,start_seconds) VALUES(?,?,?,?,?,?)", newID(10), room, currentMedia.String, pos, p.IdentityID, currentStart); e != nil {
 							return snapshot{}, e
 						}
 					}
@@ -701,7 +752,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		if e = tx.QueryRow("SELECT role FROM room_members WHERE room_id=? AND identity_id=?", room, in.IdentityID).Scan(&targetRole); e != nil {
 			return snapshot{}, reject("member_not_found", "That person is no longer in this room.")
 		}
-		if targetRole == "owner" || !(in.Role == "admin" || in.Role == "member") {
+		if targetRole == "owner" || (role != "owner" && targetRole == "admin") || !(in.Role == "admin" || in.Role == "member") {
 			return snapshot{}, errDenied
 		}
 		_, e = tx.Exec("UPDATE room_members SET role=? WHERE room_id=? AND identity_id=?", in.Role, room, in.IdentityID)
@@ -718,7 +769,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		if e = tx.QueryRow("SELECT role FROM room_members WHERE room_id=? AND identity_id=?", room, in.IdentityID).Scan(&targetRole); e != nil {
 			return snapshot{}, reject("member_not_found", "That person is no longer in this room.")
 		}
-		if targetRole == "owner" || !contains(memberCapabilities, in.Permission) {
+		if targetRole == "owner" || (role != "owner" && targetRole == "admin") || !contains(memberCapabilities, in.Permission) {
 			return snapshot{}, errDenied
 		}
 		_, e = tx.Exec(`INSERT INTO room_permissions(room_id,identity_id,permission,allowed,updated_by_identity_id) VALUES(?,?,?,?,?) ON CONFLICT(room_id,identity_id,permission) DO UPDATE SET allowed=excluded.allowed,updated_by_identity_id=excluded.updated_by_identity_id,updated_at=CURRENT_TIMESTAMP`, room, in.IdentityID, in.Permission, in.Allowed, p.IdentityID)
@@ -736,7 +787,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 		if e = tx.QueryRow("SELECT m.role,i.account_id FROM room_members m JOIN identities i ON i.id=m.identity_id WHERE m.room_id=? AND i.id=?", room, in.IdentityID).Scan(&targetRole, &account); e != nil {
 			return snapshot{}, reject("member_not_found", "That person is no longer in this room.")
 		}
-		if targetRole == "owner" {
+		if targetRole == "owner" || (role != "owner" && (targetRole == "admin" || in.IdentityID == p.IdentityID)) {
 			return snapshot{}, errDenied
 		}
 		if c.Type == "member.ban" {
@@ -782,7 +833,7 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 			var ownerAccount sql.NullString
 			_ = tx.QueryRow("SELECT i.account_id FROM rooms r JOIN identities i ON i.id=r.owner_identity_id WHERE r.id=?", room).Scan(&ownerAccount)
 			if !ownerAccount.Valid {
-				return snapshot{}, reject("account_required", "Only rooms owned by an account can be private or friends-only.")
+				return snapshot{}, reject("account_required", "Only rooms owned by an account can be public, private, or friends-only.")
 			}
 		}
 		_, e = tx.Exec("UPDATE rooms SET visibility=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", in.Visibility, room)
@@ -863,11 +914,30 @@ func (a *application) applyCommand(ctx context.Context, room string, p principal
 	return a.snapshot(ctx, room, p.IdentityID)
 }
 
+func countActiveSkipVotes(tx *sql.Tx, room, mediaID string, active map[string]bool) (int, error) {
+	rows, err := tx.Query("SELECT identity_id FROM skip_votes WHERE room_id=? AND media_id=?", room, mediaID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var voter string
+		if err = rows.Scan(&voter); err != nil {
+			return 0, err
+		}
+		if active[voter] {
+			count++
+		}
+	}
+	return count, rows.Err()
+}
+
 func validEndedPosition(position, duration float64) bool {
 	if math.IsNaN(position) || math.IsInf(position, 0) || math.IsNaN(duration) || math.IsInf(duration, 0) {
 		return false
 	}
-	if position <= 0 || duration <= 0 || duration > 604800 || position > duration+2 {
+	if position <= 0 || duration < 1 || duration > 604800 || position > duration+2 {
 		return false
 	}
 	tolerance := math.Min(5, math.Max(1.5, duration*0.02))
@@ -998,11 +1068,64 @@ func setCurrentMedia(tx *sql.Tx, room, actor, mediaID string, start float64) err
 	}
 	// A new video starts after the room's countdown, so every player has loaded
 	// it and all viewers begin on the same frame.
-	if _, e := tx.Exec("UPDATE playback_states SET current_media_id=?,status=?,position_seconds=?,playback_rate=1,auto_paused=0,revision=revision+1,updated_at="+anchorSQL(startIn)+",updated_by_identity_id=? WHERE room_id=?", nullable(mediaID), status, start, actor, room); e != nil {
+	if _, e := tx.Exec("UPDATE playback_states SET current_media_id=?,status=?,position_seconds=?,start_seconds=?,playback_rate=1,auto_paused=0,revision=revision+1,updated_at="+anchorSQL(startIn)+",updated_by_identity_id=? WHERE room_id=?", nullable(mediaID), status, start, start, actor, room); e != nil {
 		return e
 	}
 	_, e := tx.Exec("DELETE FROM skip_votes WHERE room_id=?", room)
 	return e
+}
+
+// maybeAdvanceOnDisconnect checks if a viewer leaving drops the skip-vote
+// threshold below the votes already cast by remaining active viewers.
+func (a *application) maybeAdvanceOnDisconnect(ctx context.Context, room, actor string) (string, error) {
+	active := a.hub.activeIdentities(room)
+	if len(active) == 0 {
+		return "", nil
+	}
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var currentMedia sql.NullString
+	var currentStart float64
+	if err = tx.QueryRow("SELECT current_media_id, coalesce(start_seconds,0) FROM playback_states WHERE room_id=?", room).Scan(&currentMedia, &currentStart); err != nil || !currentMedia.Valid {
+		return "", err
+	}
+	votes, err := countActiveSkipVotes(tx, room, currentMedia.String, active)
+	if err != nil || votes < skipVotesNeeded(len(active)) {
+		return "", err
+	}
+	var loop bool
+	_ = tx.QueryRow("SELECT queue_loop FROM rooms WHERE id=?", room).Scan(&loop)
+	if err = addCurrentToHistory(tx, room); err != nil {
+		return "", err
+	}
+	if loop {
+		var qCount int
+		_ = tx.QueryRow("SELECT count(*) FROM room_queue_items WHERE room_id=?", room).Scan(&qCount)
+		if qCount < maxQueueItems {
+			var pos int
+			_ = tx.QueryRow("SELECT coalesce(max(position),-1)+1 FROM room_queue_items WHERE room_id=?", room).Scan(&pos)
+			if _, err = tx.Exec("INSERT INTO room_queue_items(id,room_id,media_id,position,added_by_identity_id,start_seconds) VALUES(?,?,?,?,?,?)", newID(10), room, currentMedia.String, pos, actor, currentStart); err != nil {
+				return "", err
+			}
+		}
+	}
+	activated, err := advanceQueue(tx, room, actor)
+	if err != nil {
+		return "", err
+	}
+	if err = a.insertEventTx(tx, room, actor, "media.vote_skipped", map[string]any{}); err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec("UPDATE rooms SET revision=revision+1,last_active_at=CURRENT_TIMESTAMP WHERE id=?", room); err != nil {
+		return "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	return activated, nil
 }
 
 // advanceQueue makes the next queued item (most votes first) current, or clears

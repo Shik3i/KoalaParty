@@ -81,16 +81,20 @@
 
   async function saveSlug(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     saving = true;
-    if (await onSetSlug(normalized)) {
-      slugDraft = normalized;
-      slugSaved = true;
-      if (slugTimeout) clearTimeout(slugTimeout);
-      slugTimeout = setTimeout(() => {
-        slugSaved = false;
-      }, 2500);
+    try {
+      if (await onSetSlug(normalized)) {
+        slugDraft = normalized;
+        slugSaved = true;
+        if (slugTimeout) clearTimeout(slugTimeout);
+        slugTimeout = setTimeout(() => {
+          slugSaved = false;
+        }, 2500);
+      }
+    } finally {
+      saving = false;
     }
-    saving = false;
   }
 </script>
 

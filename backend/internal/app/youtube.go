@@ -47,14 +47,47 @@ func fallbackTitle(clientTitle, videoID string) string {
 // collected before the affected rooms are rebroadcast once.
 const titleLookupBatch = 6
 
-// enrichTitles resolves real oEmbed titles in the background for videos that
-// still carry the placeholder, updates the media rows and rebroadcasts each
-// affected room once per batch, so importing a playlist does not flood viewers
-// with a snapshot per video. All failures are silent and keep the placeholder.
+var (
+	enrichSem      = make(chan struct{}, 2)
+	enrichInflight struct {
+		mu  sync.Mutex
+		ids map[string]chan struct{}
+	}
+)
+
+func claimEnrichIDs(ctx context.Context, videoIDs []string) ([]string, []chan struct{}) {
+	enrichInflight.mu.Lock()
+	defer enrichInflight.mu.Unlock()
+	if enrichInflight.ids == nil {
+		enrichInflight.ids = map[string]chan struct{}{}
+	}
+	claimed := make([]string, 0, len(videoIDs))
+	var wait []chan struct{}
+	for _, id := range videoIDs {
+		if ch, busy := enrichInflight.ids[id]; busy {
+			wait = append(wait, ch)
+		} else {
+			ch = make(chan struct{})
+			enrichInflight.ids[id] = ch
+			claimed = append(claimed, id)
+		}
+	}
+	_ = ctx
+	return claimed, wait
+}
+
+func releaseEnrichIDs(videoIDs []string) {
+	enrichInflight.mu.Lock()
+	defer enrichInflight.mu.Unlock()
+	for _, id := range videoIDs {
+		if ch, ok := enrichInflight.ids[id]; ok {
+			close(ch)
+			delete(enrichInflight.ids, id)
+		}
+	}
+}
+
 func (a *application) enrichTitles(videoIDs []string) {
-	// This runs in its own goroutine, so an unrecovered panic here would crash the
-	// entire process (unlike a panic inside an HTTP handler, which net/http
-	// recovers per-request). Never let background work take the server down.
 	defer func() {
 		if recover() != nil {
 			loggerWithWriter(a.logger).Error("enrichTitles panic")
@@ -63,16 +96,41 @@ func (a *application) enrichTitles(videoIDs []string) {
 	if a.fetchTitle == nil {
 		return
 	}
-	pending := make([]string, 0, len(videoIDs))
-	for _, videoID := range videoIDs {
+	bgCtx := a.bgCtx
+	if bgCtx == nil {
+		bgCtx = context.Background()
+	}
+	claimed, wait := claimEnrichIDs(bgCtx, videoIDs)
+	if len(claimed) == 0 {
+		for _, ch := range wait {
+			select {
+			case <-ch:
+			case <-bgCtx.Done():
+				return
+			}
+		}
+		return
+	}
+	defer releaseEnrichIDs(claimed)
+	select {
+	case enrichSem <- struct{}{}:
+		defer func() { <-enrichSem }()
+	case <-bgCtx.Done():
+		return
+	}
+	pending := make([]string, 0, len(claimed))
+	for _, videoID := range claimed {
 		var title string
 		// Titles already resolved for an earlier room need no second request.
-		if a.db.QueryRow("SELECT coalesce(title,'') FROM media_items WHERE id=?", "YT"+videoID).Scan(&title) == nil && title != fallbackTitle("", videoID) {
+		if a.db.QueryRowContext(bgCtx, "SELECT coalesce(title,'') FROM media_items WHERE id=?", "YT"+videoID).Scan(&title) == nil && title != fallbackTitle("", videoID) {
 			continue
 		}
 		pending = append(pending, videoID)
 	}
 	for start := 0; start < len(pending); start += titleLookupBatch {
+		if bgCtx.Err() != nil {
+			return
+		}
 		batch := pending[start:min(start+titleLookupBatch, len(pending))]
 		titles := make([]string, len(batch))
 		var wg sync.WaitGroup
@@ -85,7 +143,7 @@ func (a *application) enrichTitles(videoIDs []string) {
 						loggerWithWriter(a.logger).Error("title lookup panic")
 					}
 				}()
-				ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+				ctx, cancel := context.WithTimeout(bgCtx, 6*time.Second)
 				defer cancel()
 				titles[i] = a.fetchTitle(ctx, videoID)
 			}()
@@ -99,7 +157,7 @@ func (a *application) enrichTitles(videoIDs []string) {
 			}
 			title = truncateRunes(title, 200)
 			mediaID := "YT" + videoID
-			res, err := a.db.Exec("UPDATE media_items SET title=? WHERE id=? AND title<>?", title, mediaID, title)
+			res, err := a.db.ExecContext(bgCtx, "UPDATE media_items SET title=? WHERE id=? AND title<>?", title, mediaID, title)
 			if err != nil {
 				continue
 			}
@@ -111,10 +169,10 @@ func (a *application) enrichTitles(videoIDs []string) {
 			}
 		}
 		for room := range affected {
-			if !a.hub.activeRoom(room) {
+			if !a.hub.activeRoom(room) || bgCtx.Err() != nil {
 				continue
 			}
-			if s, err := a.snapshot(context.Background(), room, ""); err == nil {
+			if s, err := a.snapshot(bgCtx, room, ""); err == nil {
 				a.hub.broadcast(room, s)
 			}
 		}

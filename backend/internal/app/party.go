@@ -96,7 +96,7 @@ func (a *application) roomBans(w http.ResponseWriter, r *http.Request, p princip
 		problem(w, 403, "permission_denied", "Only owners and admins can see bans.")
 		return
 	}
-	rows, err := a.db.QueryContext(r.Context(), `SELECT b.identity_id,coalesce(i.display_name,''),b.created_at FROM room_bans b
+	rows, err := a.db.QueryContext(r.Context(), `SELECT coalesce(b.identity_id,''),coalesce(i.display_name,''),b.created_at FROM room_bans b
 		LEFT JOIN identities i ON i.id=b.identity_id WHERE b.room_id=? AND b.revoked_at IS NULL ORDER BY b.created_at DESC LIMIT 200`, room)
 	if err != nil {
 		problem(w, 500, "database_error", "Could not load bans.")
@@ -304,7 +304,7 @@ func (a *application) handleDuration(ctx context.Context, c *client, room string
 		MediaID  string  `json:"mediaId"`
 		Duration float64 `json:"duration"`
 	}
-	if json.Unmarshal(cmd.Payload, &in) != nil || in.MediaID == "" || math.IsNaN(in.Duration) || in.Duration <= 0 || in.Duration > 604800 {
+	if json.Unmarshal(cmd.Payload, &in) != nil || in.MediaID == "" || math.IsNaN(in.Duration) || math.IsInf(in.Duration, 0) || in.Duration < 1 || in.Duration > 604800 {
 		c.enqueue(map[string]any{"type": "error", "requestId": cmd.RequestID, "code": "invalid_command", "message": "Invalid duration."})
 		return
 	}

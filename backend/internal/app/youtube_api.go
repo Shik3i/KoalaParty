@@ -206,7 +206,9 @@ func (y *youtubeAPI) playlist(ctx context.Context, listID string) (string, []you
 	}
 	ids := []string{}
 	pageToken := ""
-	for len(ids) < maxQueueItems {
+	seenTokens := map[string]bool{}
+	const maxPlaylistPages = 5
+	for pages := 0; len(ids) < maxQueueItems && pages < maxPlaylistPages; pages++ {
 		var page struct {
 			NextPageToken string `json:"nextPageToken"`
 			Items         []struct {
@@ -227,9 +229,10 @@ func (y *youtubeAPI) playlist(ctx context.Context, listID string) (string, []you
 				ids = append(ids, item.ContentDetails.VideoID)
 			}
 		}
-		if page.NextPageToken == "" {
+		if page.NextPageToken == "" || seenTokens[page.NextPageToken] {
 			break
 		}
+		seenTokens[page.NextPageToken] = true
 		pageToken = page.NextPageToken
 	}
 	details, err := y.details(ctx, ids)

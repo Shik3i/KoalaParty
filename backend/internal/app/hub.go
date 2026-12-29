@@ -100,16 +100,17 @@ func (c *client) allowCommand(now time.Time) bool {
 }
 
 type hub struct {
-	mu              sync.RWMutex
-	rooms           map[string]map[*client]struct{}
-	commandBuckets  map[string]rateBucket
-	reactionBuckets map[string]rateBucket
-	chatBuckets     map[string]rateBucket
-	presenceBuckets map[string]rateBucket
-	chats           map[string][]chatMessage
-	presence        map[string]map[string]string
-	heatmaps        map[string]*heatmap
-	metrics         *runtimeMetrics
+	mu               sync.RWMutex
+	rooms            map[string]map[*client]struct{}
+	commandBuckets   map[string]rateBucket
+	reactionBuckets  map[string]rateBucket
+	chatBuckets      map[string]rateBucket
+	presenceBuckets  map[string]rateBucket
+	chats            map[string][]chatMessage
+	presence         map[string]map[string]string
+	lastBroadcastRev map[string]int64
+	heatmaps         map[string]*heatmap
+	metrics          *runtimeMetrics
 }
 
 type rateBucket struct {
@@ -131,16 +132,47 @@ func newHub(metrics ...*runtimeMetrics) *hub {
 		runtime = metrics[0]
 	}
 	return &hub{
-		rooms:           map[string]map[*client]struct{}{},
-		commandBuckets:  map[string]rateBucket{},
-		reactionBuckets: map[string]rateBucket{},
-		chatBuckets:     map[string]rateBucket{},
-		presenceBuckets: map[string]rateBucket{},
-		chats:           map[string][]chatMessage{},
-		presence:        map[string]map[string]string{},
-		heatmaps:        map[string]*heatmap{},
-		metrics:         runtime,
+		rooms:            map[string]map[*client]struct{}{},
+		commandBuckets:   map[string]rateBucket{},
+		reactionBuckets:  map[string]rateBucket{},
+		chatBuckets:      map[string]rateBucket{},
+		presenceBuckets:  map[string]rateBucket{},
+		chats:            map[string][]chatMessage{},
+		presence:         map[string]map[string]string{},
+		lastBroadcastRev: map[string]int64{},
+		heatmaps:         map[string]*heatmap{},
+		metrics:          runtime,
 	}
+}
+func (h *hub) canAdd(room, identity, sessionHash, remoteIP string) error {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	identities := map[string]struct{}{}
+	identityConnections, sessionConnections, ipConnections, totalConnections := 0, 0, 0, 0
+	for _, clients := range h.rooms {
+		for existing := range clients {
+			totalConnections++
+			if existing.remoteIP == remoteIP {
+				ipConnections++
+			}
+		}
+	}
+	for existing := range h.rooms[room] {
+		identities[existing.identity] = struct{}{}
+		if existing.identity == identity {
+			identityConnections++
+		}
+		if existing.sessionHash == sessionHash {
+			sessionConnections++
+		}
+	}
+	if _, active := identities[identity]; !active && len(identities) >= maxRoomIdentities {
+		return errors.New("room_full")
+	}
+	if identityConnections >= maxConnectionsPerIdentity || sessionConnections >= maxConnectionsPerSession || ipConnections >= maxConnectionsPerIP || totalConnections >= maxTotalConnections {
+		return errors.New("connection_limit")
+	}
+	return nil
 }
 func (h *hub) tryAdd(room string, c *client) error {
 	h.mu.Lock()
@@ -195,6 +227,7 @@ func (h *hub) remove(room string, c *client) bool {
 		delete(h.rooms, room)
 		delete(h.chats, room)
 		delete(h.presence, room)
+		delete(h.lastBroadcastRev, room)
 		delete(h.heatmaps, room)
 	}
 	return lastForIdentity
@@ -305,14 +338,19 @@ func (h *hub) broadcastExcept(room string, s snapshot, skip *client) {
 		s.Events = s.Events[len(s.Events)-broadcastEvents:]
 		s.EventsPartial = true
 	}
-	h.mu.RLock()
+	h.mu.Lock()
+	if s.Revision < h.lastBroadcastRev[room] {
+		h.mu.Unlock()
+		return
+	}
+	h.lastBroadcastRev[room] = s.Revision
 	clients := make([]*client, 0, len(h.rooms[room]))
 	for c := range h.rooms[room] {
 		if c != skip {
 			clients = append(clients, c)
 		}
 	}
-	h.mu.RUnlock()
+	h.mu.Unlock()
 	for _, c := range clients {
 		if s.allowedIdentities != nil && !s.allowedIdentities[c.identity] {
 			c.shutdown()
@@ -363,6 +401,15 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 		problem(w, 403, "origin_denied", "WebSocket origin is not trusted.")
 		return
 	}
+	remoteAddr := clientIP(r, a.trustedProxies)
+	if limitErr := a.hub.canAdd(room, p.IdentityID, p.SessionHash, remoteAddr); limitErr != nil {
+		if limitErr.Error() == "room_full" {
+			problem(w, 409, "room_full", "This room has reached its participant limit.")
+		} else {
+			problem(w, 429, "connection_limit", "Connection limit reached.")
+		}
+		return
+	}
 	s, e := a.joinAndSnapshot(r.Context(), room, p)
 	if e != nil {
 		roomProblem(w, e)
@@ -379,7 +426,7 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 	conn.SetPongHandler(func(string) error {
 		return conn.SetReadDeadline(time.Now().Add(70 * time.Second))
 	})
-	c := &client{conn: conn, identity: p.IdentityID, sessionHash: p.SessionHash, remoteIP: clientIP(r, a.trustedProxies), send: make(chan any, 32), done: make(chan struct{}), logger: a.logger, metrics: a.metrics, roomHash: shortHash(room)}
+	c := &client{conn: conn, identity: p.IdentityID, sessionHash: p.SessionHash, remoteIP: remoteAddr, send: make(chan any, 32), done: make(chan struct{}), logger: a.logger, metrics: a.metrics, roomHash: shortHash(room)}
 	if e = a.hub.tryAdd(room, c); e != nil {
 		if a.logger != nil {
 			a.logger.Warn("websocket connection rejected", "room_hash", shortHash(room), "identity_hash", shortHash(p.IdentityID), "reason", e.Error())
@@ -453,6 +500,11 @@ func (a *application) websocket(w http.ResponseWriter, r *http.Request, p princi
 		}
 		if a.hub.activeRoom(room) {
 			snapCtx, cancelSnap := context.WithTimeout(context.Background(), 5*time.Second)
+			if lastForIdentity {
+				if activated, skipErr := a.maybeAdvanceOnDisconnect(snapCtx, room, p.IdentityID); skipErr == nil && activated != "" && a.segments != nil {
+					go a.enrichSegments(room, activated)
+				}
+			}
 			if latest, e := a.snapshot(snapCtx, room, p.IdentityID); e == nil {
 				a.hub.broadcast(room, latest)
 			}

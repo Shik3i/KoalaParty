@@ -26,6 +26,9 @@ func Backup(db *sql.DB, destination string) error {
 	if _, err = db.Exec("VACUUM INTO ?", abs); err != nil {
 		return fmt.Errorf("create SQLite backup: %w", err)
 	}
+	if err = os.Chmod(abs, 0o600); err != nil {
+		return fmt.Errorf("restrict backup permissions: %w", err)
+	}
 	return verify(abs)
 }
 
@@ -45,7 +48,18 @@ func Restore(source, destination string) error {
 }
 
 func verify(path string) error {
-	db, err := sql.Open("sqlite", path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("backup path is not a regular file: %s", path)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(abs)+"?mode=ro")
 	if err != nil {
 		return err
 	}

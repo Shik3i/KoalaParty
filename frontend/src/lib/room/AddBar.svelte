@@ -104,18 +104,32 @@
     await search();
   }
 
+  let searchSeq = 0;
+  let searchAbort: AbortController | null = null;
+
   async function search() {
     const query = value.trim();
-    if (!query || searching) return;
+    if (!query) return;
+    searchAbort?.abort();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    searchAbort = controller;
+    const seq = ++searchSeq;
     searching = true;
     searchedFor = query;
     try {
-      results = await api<SearchResult[]>(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+      const next = await api<SearchResult[]>(
+        `/api/youtube/search?q=${encodeURIComponent(query)}`,
+        controller ? { signal: controller.signal } : {},
+      );
+      if (seq === searchSeq) results = next;
     } catch (e) {
-      results = null;
-      onError(errorText(e));
+      if (e instanceof Error && e.name === 'AbortError') return;
+      if (seq === searchSeq) {
+        results = null;
+        onError(errorText(e));
+      }
     } finally {
-      searching = false;
+      if (seq === searchSeq) searching = false;
     }
   }
 
@@ -149,10 +163,12 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       void submit(event.shiftKey ? 'now' : event.altKey ? 'next' : 'queue');
     } else if (event.key === 'Escape') {
+      event.stopPropagation();
       if (results) results = null;
       else if (value) value = '';
       else inputEl?.blur();

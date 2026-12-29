@@ -232,6 +232,12 @@ function parseLink(token: string): { video: VideoRequest | null; playlistId: str
   }
 }
 
+export function parseServerDate(value: string): Date {
+  if (!value) return new Date(NaN);
+  const normalized = value.includes('T') ? value : value.replace(' ', 'T') + (value.endsWith('Z') ? '' : 'Z');
+  return new Date(normalized);
+}
+
 /**
  * Extracts every YouTube video from pasted text: one link, several links (one per
  * line or separated by spaces), or a bare video ID. A playlist link reports its
@@ -246,7 +252,8 @@ export function parseYouTubeInput(input: string): ParsedInput {
     return result;
   }
   const seen = new Set<string>();
-  for (const token of text.split(/[\s,]+/)) {
+  for (const rawToken of text.split(/[\s,]+/)) {
+    const token = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(rawToken) ? `https://${rawToken}` : rawToken;
     if (!/^https?:\/\//i.test(token)) continue;
     const { video, playlistId } = parseLink(token);
     if (playlistId && !result.playlistId) result.playlistId = playlistId;
@@ -308,7 +315,7 @@ export function formatActivity(e: Activity, t: Translate = tNow) {
   const who = e.actorName || t('activity.someone');
   const title = String(e.payload?.title || t('activity.aVideo'));
   const position = Number(e.payload?.position || 0);
-  const time = `${Math.floor(position / 60)}:${String(Math.floor(position % 60)).padStart(2, '0')}`;
+  const time = formatDuration(position);
   const on = (value: unknown) => (value ? t('activity.on') : t('activity.off'));
   switch (e.type) {
     case 'player.pause':
@@ -369,18 +376,19 @@ export function partyCalendar(options: { title: string; url: string; start: numb
       .replace(/[-:]/g, '')
       .replace(/\.\d{3}/, '');
   const escape = (value: string) => value.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
+  const safeUrl = options.url.replace(/[\r\n]+/g, '');
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//KoalaParty//Watch party//EN',
     'BEGIN:VEVENT',
-    `UID:${options.start}-${encodeURIComponent(options.url)}@koalaparty`,
+    `UID:${options.start}-${encodeURIComponent(safeUrl)}@koalaparty`,
     `DTSTAMP:${stamp(Date.now())}`,
     `DTSTART:${stamp(options.start)}`,
     `DTEND:${stamp(options.start + (options.minutes ?? 120) * 60_000)}`,
     `SUMMARY:${escape(options.title)}`,
-    `URL:${options.url}`,
-    `DESCRIPTION:${escape(options.url)}`,
+    `URL:${safeUrl}`,
+    `DESCRIPTION:${escape(safeUrl)}`,
     'BEGIN:VALARM',
     'TRIGGER:-PT10M',
     'ACTION:DISPLAY',

@@ -9,7 +9,14 @@
   import { errorText, t } from '#lib/i18n';
   import { participantNameParts, type Member, type Snapshot } from '#lib/room';
   import { ambilight, updateAmbilight, AMBILIGHT_MODES } from '#lib/ambilight';
-  import { chatBubblesEnabled, setChatBubbles, suppressCaptionsEnabled, setSuppressCaptions } from '#lib/preferences';
+  import {
+    chatBubblesEnabled,
+    setChatBubbles,
+    suppressCaptionsEnabled,
+    setSuppressCaptions,
+    mascotEnabled,
+    setMascot,
+  } from '#lib/preferences';
 
   type Command = (type: string, payload?: Record<string, unknown>) => Promise<boolean>;
   let {
@@ -73,9 +80,11 @@
   }
   onMount(load);
 
+  let inviting = $state(false);
   async function addInvite(event: SubmitEvent) {
     event.preventDefault();
-    if (!inviteUsername.trim()) return;
+    if (!inviteUsername.trim() || inviting) return;
+    inviting = true;
     try {
       await api(`/api/rooms/${room.id}/invites`, {
         method: 'POST',
@@ -86,6 +95,8 @@
       onNotice($t('settings.inviteAdded'), 'success');
     } catch (e) {
       onNotice(errorText(e), 'error');
+    } finally {
+      inviting = false;
     }
   }
   async function revokeInvite(username: string) {
@@ -238,6 +249,12 @@
         /><span>{$t('settings.chatBubbles')}</span>
       </label>
       <p class="muted small">{$t('settings.chatBubblesHint')}</p>
+      <label class="toggle">
+        <input type="checkbox" checked={$mascotEnabled} onchange={(e) => setMascot(e.currentTarget.checked)} /><span>
+          {$t('settings.mascot')}
+        </span>
+      </label>
+      <p class="muted small">{$t('settings.mascotHint')}</p>
     </div>
     {#if manager}<div>
         <h3>{$t('settings.together')}</h3>

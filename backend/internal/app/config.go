@@ -115,11 +115,13 @@ func loadConfig() (config, error) {
 	// Optional: enables in-app YouTube search and playlist import. Requests go
 	// from this server to the YouTube Data API; viewers never contact it.
 	c.youtubeAPIKey = strings.TrimSpace(os.Getenv("KOALAPARTY_YOUTUBE_API_KEY"))
-	rawProxies := os.Getenv("KOALAPARTY_TRUSTED_PROXIES")
+	rawProxies := strings.TrimSpace(os.Getenv("KOALAPARTY_TRUSTED_PROXIES"))
 	if rawProxies == "" {
 		rawProxies = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,::1/128,fc00::/7,fe80::/10"
+	} else if strings.EqualFold(rawProxies, "none") {
+		rawProxies = ""
 	}
-	for _, raw := range strings.Split(strings.TrimSpace(rawProxies), ",") {
+	for _, raw := range strings.Split(rawProxies, ",") {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue

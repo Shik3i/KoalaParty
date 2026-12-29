@@ -18,11 +18,12 @@
   import ActivityPanel from '#lib/room/ActivityPanel.svelte';
   import PlayerBar from '#lib/room/PlayerBar.svelte';
   import SkipOverlay from '#lib/room/SkipOverlay.svelte';
+  import MascotOverlay from '#lib/room/MascotOverlay.svelte';
   import InviteDialog from '#lib/room/InviteDialog.svelte';
   import Ambilight from '#lib/room/Ambilight.svelte';
   import ShortcutsDialog from '#lib/room/ShortcutsDialog.svelte';
   import { toggleMute } from '#lib/volume';
-  import { chatBubblesEnabled } from '#lib/preferences';
+  import { chatBubblesEnabled, mascotEnabled } from '#lib/preferences';
   import { sleepTimer, clearSleepTimer } from '#lib/sleepTimer';
   import RecapDialog, { type RecapStats } from '#lib/room/RecapDialog.svelte';
   import Dialog from '#lib/room/Dialog.svelte';
@@ -146,6 +147,7 @@
   let syncRequest = 0;
   let chat: ChatMessage[] = [];
   let unread = 0;
+  let lastReaction: { id: string; emoji: string } | null = null;
   let presence: Record<string, PresenceState> = {};
   let myPresence: PresenceState = 'idle';
   let sentPresence = '';
@@ -403,13 +405,15 @@
     if (!room || shouldReanchorPlayback(playbackAnchor, { mediaId, revision: pb.revision })) {
       if (mediaId !== playbackAnchor.mediaId) mediaDuration = 0;
       const now = Date.now();
-      // A future start is a countdown; convert it to this client's clock.
-      const countdown =
-        pb.status === 'playing' && pb.startsAt && next.serverTime && pb.startsAt > next.serverTime
-          ? clockOffset !== null
-            ? pb.startsAt - clockOffset
-            : now + (pb.startsAt - next.serverTime)
-          : 0;
+      // A future start is a countdown; convert it to this client's clock and clamp
+      // against local clock jumps so a sleeping/skewed device cannot stall playback.
+      let countdown = 0;
+      if (pb.status === 'playing' && pb.startsAt && next.serverTime && pb.startsAt > next.serverTime) {
+        const remaining = pb.startsAt - next.serverTime;
+        const estimated = clockOffset !== null ? pb.startsAt - clockOffset : now + remaining;
+        countdown =
+          estimated < now - 500 || estimated > now + remaining + 5_000 ? now + remaining : Math.max(now, estimated);
+      }
       playbackAnchor = {
         position: pb.position,
         status: pb.status,
@@ -621,6 +625,7 @@
   // The player already jumped locally; broadcast the seek so everyone skips in sync
   // (stale races are harmless — the winner's snapshot syncs the rest) and surface a
   // brief, attributed notice at the point of use, as the SponsorBlock licence requires.
+  let lastSponsorResyncAt = 0;
   function skipSponsor(segment: SponsorSegment) {
     const sentRevision = room?.playback.revision;
     void command(
@@ -629,9 +634,17 @@
       { silentStale: true, bypassPending: true, quiet: true },
     ).then((ok) => {
       // If the server rejected the skip AND no newer playback snapshot arrived
-      // (meaning nobody else won the race), pull back to the server's clock
-      // instead of drifting silently ahead until hard-drift correction loops.
-      if (!ok && sentRevision !== undefined && room?.playback.revision === sentRevision) {
+      // (meaning nobody else won the race), resync at most once per cooldown to
+      // avoid a 6-second skip/snap-back loop on cache eviction or offline blips.
+      const now = Date.now();
+      if (
+        !ok &&
+        online &&
+        sentRevision !== undefined &&
+        room?.playback.revision === sentRevision &&
+        now - lastSponsorResyncAt > 15_000
+      ) {
+        lastSponsorResyncAt = now;
         syncRequest += 1;
       }
     });
@@ -852,7 +865,7 @@
         autoPausedAt = 0;
         void command(
           'player.play',
-          { position: pb.position, countdown: Math.max(1, room.countdownSeconds ?? 3) },
+          { position: pb.position, countdown: room.countdownSeconds ?? 3 },
           { silentStale: true, bypassPending: true },
         );
       }
@@ -869,7 +882,10 @@
       scheduleStartedFor !== room.scheduledAt
     ) {
       scheduleStartedFor = room.scheduledAt;
-      void command('queue.skip', {}, { silentStale: true, bypassPending: true });
+      void command('queue.skip', room.playback.media ? { mediaId: room.playback.media.id } : {}, {
+        silentStale: true,
+        bypassPending: true,
+      });
     }
   }
   let reactionTimers: ReturnType<typeof setTimeout>[] = [];
@@ -889,6 +905,7 @@
     if (siteHeader) headerObserver?.observe(siteHeader);
     const onOnline = () => {
       online = true;
+      syncClock();
       cancelJoinWait();
       recordDiagnostic({ at: new Date().toISOString(), source: 'room', event: 'online', details: {} });
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -923,13 +940,17 @@
       quietReconnect = true;
       void joinWithRetry();
     };
-    const onResume = () => refreshConnection('resume');
+    const onResume = () => {
+      syncClock();
+      refreshConnection('resume');
+    };
     const onVisibility = () => {
       visible = document.visibilityState === 'visible';
       const sleptFor = hiddenSince ? Date.now() - hiddenSince : 0;
       hiddenSince = visible ? 0 : Date.now();
-      if (visible && sleptFor >= 30_000 && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
-        refreshConnection('mobile_wake');
+      const isTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      if (visible && ((isTouch && sleptFor >= 30_000) || sleptFor >= 60_000))
+        refreshConnection(isTouch ? 'mobile_wake' : 'desktop_wake');
       if (visible) {
         hiddenUnread = 0;
         syncClock();
@@ -944,15 +965,21 @@
       if (visible && !socket) void joinWithRetry();
     };
     const onKeydown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || !room) return;
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.repeat || !room) return;
       if (event.key === 'Escape') {
-        if (shortcutsOpen) shortcutsOpen = false;
+        if (isTyping(event.target) || confirmDialog || inviteOpen || recapOpen) return;
+        if (settingsOpen) settingsOpen = false;
+        else if (shortcutsOpen) shortcutsOpen = false;
         else if (pseudoFullscreen) pseudoFullscreen = false;
         else if (miniPlayer) miniPlayer = false;
         return;
       }
-      if (isTyping(event.target) || confirmDialog || shortcutsOpen || inviteOpen || recapOpen) return;
-      const onControl = event.target instanceof HTMLElement && !!event.target.closest('button, a, summary');
+      if (isTyping(event.target) || confirmDialog || settingsOpen || shortcutsOpen || inviteOpen || recapOpen) return;
+      const onControl =
+        event.target instanceof HTMLElement &&
+        !!event.target.closest(
+          'button, a, summary, [role="button"], [role="switch"], [role="tab"], [role="radio"], [role="option"]',
+        );
       const key = event.key.toLowerCase();
       const media = room.playback.media;
       if ((key === 'k' || (key === ' ' && !onControl)) && media && can('playback.play_pause')) {
@@ -989,7 +1016,9 @@
       } else if (key === 'n') {
         if (room.queue.length && can('queue.skip')) {
           event.preventDefault();
-          void command('queue.skip', {}, { silentStale: true });
+          void command('queue.skip', room.playback.media ? { mediaId: room.playback.media.id } : {}, {
+            silentStale: true,
+          });
         }
       } else if (key === 'i') {
         miniPlayer = !miniPlayer;
@@ -1053,6 +1082,7 @@
     };
     const onPageShow = () => {
       suspended = false;
+      syncClock();
       if (!socket) void Promise.resolve().then(joinWithRetry);
     };
     const mediaActions: MediaSessionAction[] = [];
@@ -1085,7 +1115,10 @@
         void command('player.seek', { position: Math.max(0, details.seekTime) });
     });
     setMediaAction('nexttrack', () => {
-      if (room?.queue.length && can('queue.skip')) void command('queue.skip', {}, { silentStale: true });
+      if (room?.queue.length && can('queue.skip'))
+        void command('queue.skip', room.playback.media ? { mediaId: room.playback.media.id } : {}, {
+          silentStale: true,
+        });
     });
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -1242,6 +1275,7 @@
     const badge = sender ? participantNameParts(sender.displayName).badge : '';
     const reaction = { id: randomUUID(), emoji, badge, x: Math.round(Math.random() * 60) };
     reactions = [...reactions, reaction].slice(-24);
+    lastReaction = { id: reaction.id, emoji };
     const timer = setTimeout(() => {
       reactions = reactions.filter((item) => item.id !== reaction.id);
       reactionTimers = reactionTimers.filter((t) => t !== timer);
@@ -1372,7 +1406,7 @@
   }
 
   function reportEnded(mediaId: string, position: number, duration: number, attempt = 0) {
-    if (!room || room.playback.media?.id !== mediaId) return;
+    if (disposed || !room || room.playback.media?.id !== mediaId) return;
     if ($sleepTimer.mode === 'after-video') {
       clearSleepTimer();
       if (room.playback.status === 'playing') {
@@ -1387,7 +1421,7 @@
     if (endedReportTimer) clearTimeout(endedReportTimer);
     endedReportTimer = setTimeout(() => {
       endedReportTimer = null;
-      if (room?.playback.media?.id !== mediaId || room.playback.revision !== revision) return;
+      if (disposed || room?.playback.media?.id !== mediaId || room.playback.revision !== revision) return;
       const signature = `${mediaId}:${revision}`;
       const storageKey = `koalaparty.ended.${roomId}`;
       try {
@@ -1544,8 +1578,7 @@
     }
   }
   async function playItemNow(item: QueueItem) {
-    if (await command('queue.remove', { itemId: item.id }))
-      await command('queue.play_now', { videoId: item.media.providerId, start: item.start });
+    await command('queue.play_now', { videoId: item.media.providerId, start: item.start, removeItemId: item.id });
   }
   async function memberAction(member: Member, action: 'kick' | 'ban' | 'role' | 'mute') {
     if (action === 'role')
@@ -1619,10 +1652,16 @@
     }
     if (reminderTimer) clearTimeout(reminderTimer);
     const title = room.label;
-    reminderTimer = setTimeout(
-      () => new Notification($t('schedule.reminderTitle'), { body: title, icon: '/icons/koalaparty-192.png' }),
-      Math.max(0, room.scheduledAt - Date.now() - 60_000),
-    );
+    const targetAt = room.scheduledAt - 60_000;
+    const schedule = () => {
+      const remaining = targetAt - Date.now();
+      if (remaining <= 0) {
+        new Notification($t('schedule.reminderTitle'), { body: title, icon: '/icons/koalaparty-192.png' });
+        return;
+      }
+      reminderTimer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+    };
+    schedule();
     reminderSet = true;
     showNotice($t('schedule.reminderSet'), 2600, 'success');
   }
@@ -1659,11 +1698,13 @@
     : syncLabel;
   $: scheduleLeft = room?.scheduledAt && room.scheduledAt > nowTick ? untilParts(room.scheduledAt - nowTick) : null;
   $: heatBuckets = heat.mediaId && heat.mediaId === room?.playback.media?.id ? heat.buckets : {};
-  $: recapStats = {
-    roomLabel: room?.label ?? '',
-    minutes: Math.max(1, Math.round((nowTick - sessionStart) / 60_000)),
-    ...recap,
-  } satisfies RecapStats;
+  $: recapStats = recapOpen
+    ? ({
+        roomLabel: room?.label ?? '',
+        minutes: Math.max(1, Math.round((nowTick - sessionStart) / 60_000)),
+        ...recap,
+      } satisfies RecapStats)
+    : ({ roomLabel: room?.label ?? '', minutes: 1, ...recap } satisfies RecapStats);
   $: nextUpItem = room?.queue && room.queue.length > 0 ? room.queue[0] : null;
   $: nextUpRemaining = (() => {
     if (!room || room.playback.status !== 'playing' || mediaDuration < 20 || !nextUpItem) return null;
@@ -1683,7 +1724,9 @@
     if (!room?.playback.media || mediaDuration <= 0) return null;
     const pos = Math.min(mediaDuration, Math.max(0, livePosition(nowTick)));
     const remaining = Math.max(0, mediaDuration - pos);
-    const outroSegment = (room.playback.segments ?? []).find((segment) => segment.category === 'outro');
+    const outroSegment = room.sponsorBlock
+      ? (room.playback.segments ?? []).find((segment) => segment.category === 'outro')
+      : undefined;
     const windowSec = Math.min(45, Math.max(15, mediaDuration * 0.08));
     const inOutro = !!outroSegment && pos >= Math.max(0, outroSegment.start - 3);
     if (!inOutro && remaining > windowSec) return null;
@@ -1699,7 +1742,7 @@
     !!nextUpItem &&
     !!room?.playback.media &&
     caps['queue.skip'] === true &&
-    skipOverlayDismissed !== room.playback.media.id;
+    skipOverlayDismissed !== `${room.playback.media.id}:${room.playback.revision}`;
 </script>
 
 <svelte:head><title>{hiddenUnread ? `(${hiddenUnread}) ` : ''}{room?.label || roomId} · KoalaParty</title></svelte:head>
@@ -1893,6 +1936,9 @@
                   </p>{/each}
               </div>
             {/if}
+            {#if $mascotEnabled && room.playback.media && !miniPlayer}
+              <MascotOverlay status={room.playback.status} reaction={lastReaction} />
+            {/if}
             {#if !fullscreen && !miniPlayer}
               <div class="video-quick-reactions" aria-label={$t('player.react')}>
                 {#each ['❤️', '😂', '🔥', '👏', '🍿'] as emoji}
@@ -1916,7 +1962,13 @@
                   {/if}
                   <span class="next-up-title" title={nextUpItem.media.title}>{nextUpItem.media.title}</span>
                   {#if caps['queue.skip']}
-                    <button class="next-up-play-btn" onclick={() => command('queue.skip', {}, { silentStale: true })}>
+                    <button
+                      class="next-up-play-btn"
+                      onclick={() =>
+                        command('queue.skip', room?.playback.media ? { mediaId: room.playback.media.id } : {}, {
+                          silentStale: true,
+                        })}
+                    >
                       {$t('room.playNextNow')}
                     </button>
                   {/if}
@@ -1930,8 +1982,14 @@
                 windowSeconds={skipCue?.windowSec ?? null}
                 outro={skipCue?.outro ?? false}
                 pending={commandPending}
-                onSkip={() => command('queue.skip', {}, { silentStale: true })}
-                onDismiss={() => (skipOverlayDismissed = room?.playback.media?.id ?? '')}
+                onSkip={() =>
+                  command('queue.skip', room?.playback.media ? { mediaId: room.playback.media.id } : {}, {
+                    silentStale: true,
+                  })}
+                onDismiss={() =>
+                  (skipOverlayDismissed = room?.playback.media
+                    ? `${room.playback.media.id}:${room.playback.revision}`
+                    : '')}
               />
             {/if}
             {#if dropActive}<div class="drop-zone" transition:fade={{ duration: 120 }}>
@@ -1967,7 +2025,10 @@
           onTogglePlay={togglePlay}
           onSeek={(position) => playbackCommand('player.seek', { position })}
           onRate={(value) => command('player.rate', { rate: value, position: livePosition() })}
-          onSkip={() => command('queue.skip', {}, { silentStale: true })}
+          onSkip={() =>
+            command('queue.skip', room?.playback.media ? { mediaId: room.playback.media.id } : {}, {
+              silentStale: true,
+            })}
           onVoteSkip={() => command('queue.vote_skip')}
           onFullscreen={toggleFullscreen}
           onTheater={() => setTheater(!theater)}

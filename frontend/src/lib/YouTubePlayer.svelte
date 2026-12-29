@@ -192,8 +192,15 @@
   let nudgeRate = 0;
   let nudgeStart = 0;
   let nudgeStartDrift = 0;
-  // Set once this player ignored a rate request; small drift is then sought away.
+  // Set once this player ignored a rate request repeatedly; small drift is then sought away.
   let nudgeUnsupported = false;
+  let nudgeFailures = 0;
+  let lastBufferedFraction = 0;
+  let playingSinceZeroDuration = 0;
+  let lastDiagKey = '';
+  let lastSnapTarget = -1;
+  let lastSnapLanded = -1;
+  let snapBackoffUntil = 0;
   let captionsSuppressedVideo = '';
 
   function suppressCaptions(force = false) {
@@ -327,15 +334,15 @@
     }
     localSeekUntil = 0;
     localControlUntil = 0;
+    measureSeekResidual = false;
     const target = expectedPosition();
     const drift = currentTime() - target;
-    guard();
     applyRate();
     if (Math.abs(drift) > 0.25) {
-      player.seekTo(target, true);
-      prevTime = target;
-      prevWall = Date.now();
+      programmaticSeekTo(target, 1800);
       correctedAt = Date.now();
+    } else {
+      guard();
     }
     emitDiagnostic('forced_resync', { reason, drift });
     if (status === 'playing') recoverPlayback(reason);
@@ -368,6 +375,14 @@
       if (!isVisible()) {
         scheduleStartWatchdog(reason);
         return;
+      }
+      if (state === BUFFERING) {
+        const loaded = Number(player.getVideoLoadedFraction?.() ?? 0);
+        if (Number.isFinite(loaded) && loaded > lastBufferedFraction + 0.01) {
+          lastBufferedFraction = loaded;
+          scheduleStartWatchdog('buffering_progress');
+          return;
+        }
       }
       emitDiagnostic('stalled', { reason, state: state ?? null });
       if (retryCount < 1) {
@@ -501,9 +516,12 @@
     stopPreloadWatch();
     guard(1500);
     player.pauseVideo?.();
-    if (Math.abs(currentTime() - preloadTarget) > 0.3) player.seekTo?.(preloadTarget, true);
-    prevTime = preloadTarget;
-    prevWall = Date.now();
+    if (Math.abs(currentTime() - preloadTarget) > 0.3) {
+      programmaticSeekTo(preloadTarget, 1800);
+    } else {
+      prevTime = preloadTarget;
+      prevWall = Date.now();
+    }
     emitDiagnostic('preloaded');
   }
 
@@ -560,6 +578,10 @@
             failed = false;
             // No `allow` rewrite here: a permissions policy is fixed when the iframe
             // loads, and the IFrame API already grants autoplay and picture-in-picture.
+            // Ensure origin referrer is sent so YouTube embeds pass error 153 verification.
+            try {
+              player.getIframe?.()?.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            } catch {}
             suppressCaptions(true);
             ready = true;
             try {
@@ -788,6 +810,17 @@
       onDiagnostics({ drift: 0, state: 'live', correctedAt });
       return;
     }
+    if (rawDuration === 0 && state === PLAYING) {
+      if (!playingSinceZeroDuration) playingSinceZeroDuration = now;
+      if (now - playingSinceZeroDuration >= 3_000) {
+        prevTime = t;
+        prevWall = now;
+        onDiagnostics({ drift: 0, state: 'live', correctedAt });
+        return;
+      }
+    } else {
+      playingSinceZeroDuration = 0;
+    }
     if (now < guardUntil) {
       // Programmatic seeks set their target baseline before entering BUFFERING.
       // Keep it until YouTube reports a stable timeline again; buffering may
@@ -816,7 +849,15 @@
         return;
       }
       if (res.status === 'pending') return;
-      // Expired without landing near target: clear and re-baseline cleanly.
+      // Expired without landing near target: if YouTube keeps snapping back to the
+      // same keyframe (large GOP), back off briefly instead of thrashing.
+      if (Math.abs(t - pendingSeek.target) > DRIFT_MAX) {
+        if (Math.abs(pendingSeek.target - lastSnapTarget) < 2 && Math.abs(t - lastSnapLanded) < 1) {
+          snapBackoffUntil = now + 15_000;
+        }
+        lastSnapTarget = pendingSeek.target;
+        lastSnapLanded = t;
+      }
       pendingSeek = null;
       prevTime = t;
       prevWall = now;
@@ -867,6 +908,7 @@
         const skipUntil = now + SPONSOR_SKIP_COOLDOWN_MS;
         skippedSegments.set(sponsorSegmentKey(seg), skipUntil);
         skippedSegments.set(sponsorSegmentKey({ start: seg.rawStart, end: seg.rawEnd }), skipUntil);
+        measureSeekResidual = false;
         programmaticSeekTo(rawEnd, 2500);
         onSponsorSkip({ start: seg.rawStart, end: seg.rawEnd, category: seg.category });
         return;
@@ -884,6 +926,7 @@
     prevTime = t;
     prevWall = now;
     if (isLocalTimelineJump(state, jump, SEEK_JUMP)) {
+      measureSeekResidual = false;
       if (canSeek) {
         onSeek(t);
         localSeekUntil = now + 4000;
@@ -908,12 +951,13 @@
       measureSeekResidual = false;
       seekLead = nextSeekLead(seekLead, drift);
     }
-    onDiagnostics({
-      drift,
-      state:
-        state === BUFFERING ? 'buffering' : state === PLAYING ? 'playing' : state === PAUSED ? 'paused' : 'loading',
-      correctedAt,
-    });
+    const diagState =
+      state === BUFFERING ? 'buffering' : state === PLAYING ? 'playing' : state === PAUSED ? 'paused' : 'loading';
+    const diagKey = `${diagState}:${Math.round(drift * 10)}:${correctedAt ?? ''}`;
+    if (diagKey !== lastDiagKey) {
+      lastDiagKey = diagKey;
+      onDiagnostics({ drift, state: diagState, correctedAt });
+    }
     // Tiers are chosen by the room's state: a viewer whose autoplay is blocked is
     // locally paused while the room plays and must not be re-aligned every poll.
     const roomPlaying = status === 'playing';
@@ -923,10 +967,12 @@
       // that ignored the request is recognised a moment later, not right away.
       if (now - nudgeStart > 1200 && Math.abs((player.getPlaybackRate?.() ?? nudgeRate) - nudgeRate) > 0.01) {
         emitDiagnostic('nudge_unsupported', { drift });
-        nudgeUnsupported = true;
+        nudgeFailures += 1;
+        if (nudgeFailures >= 3) nudgeUnsupported = true;
         endNudge();
         seekInstead = true;
       } else {
+        nudgeFailures = 0;
         if (nudgeDone(drift, nudgeStartDrift, roomPlaying && state === PLAYING, now - nudgeStart)) {
           emitDiagnostic('nudge_ended', { drift });
           endNudge();
@@ -968,7 +1014,8 @@
         return;
       }
       softDriftSince = null;
-      if (Math.abs(drift) > DRIFT_MAX && now - lastHardSeekAt < HARD_SEEK_COOLDOWN_MS) return;
+      if (Math.abs(drift) > DRIFT_MAX && (now - lastHardSeekAt < HARD_SEEK_COOLDOWN_MS || now < snapBackoffUntil))
+        return;
       const target = roomPlaying && state === PLAYING ? expected + seekLead * (rate || 1) : expected;
       measureSeekResidual = roomPlaying && state === PLAYING;
       lastHardSeekAt = now;
@@ -1028,6 +1075,7 @@
       if (player || loading || lastVideo) {
         emitDiagnostic('deactivated', { reason: 'no_media' });
         clearRecoveryTimers();
+        stopPreloadWatch();
         stopMonitor();
         loadToken += 1;
         playerGeneration += 1;
@@ -1101,6 +1149,13 @@
       timelineRecoveryUntil = 0;
       pendingSeek = null;
       lastHardSeekAt = 0;
+      seekLead = 0;
+      measureSeekResidual = false;
+      nudgeUnsupported = false;
+      nudgeFailures = 0;
+      lastBufferedFraction = 0;
+      playingSinceZeroDuration = 0;
+      snapBackoffUntil = 0;
       skippedSegments.clear();
       guard(3000);
       const request = { videoId, startSeconds: target };
@@ -1126,7 +1181,19 @@
       return;
     }
     // A confirmed change arrived: stop suppressing correction and realign now.
-    if (playbackRevision !== initialLoadRevision) initialLoadPosition = null;
+    if (playbackRevision !== initialLoadRevision) {
+      initialLoadPosition = null;
+      initialLoadRevision = playbackRevision;
+      endedMediaId = null;
+      measureSeekResidual = false;
+      snapBackoffUntil = 0;
+      if (status === 'playing') {
+        for (const [key] of skippedSegments) {
+          const [s] = key.split(':');
+          if (Number.isFinite(Number(s)) && target < Number(s)) skippedSegments.delete(key);
+        }
+      }
+    }
     // Keep buffering a countdown video; any other change ends the preload.
     if (status === 'playing' || !preload) {
       preloading = false;
@@ -1154,7 +1221,10 @@
       const state = player.getPlayerState?.();
       // Pausing a video that is still starting to load would cancel the preload;
       // it pauses itself as soon as it begins to buffer.
-      if (!preloading && state !== PAUSED && state !== PLAYER_STATE.ENDED) player.pauseVideo?.();
+      if (!preloading && state !== PAUSED && state !== PLAYER_STATE.ENDED) {
+        guard();
+        player.pauseVideo?.();
+      }
     }
   }
   $effect(() => {
@@ -1170,6 +1240,7 @@
     position;
     positionAt;
     rate;
+    preload;
     // Diagnostics and local iframe state read inside sync must not turn a
     // YouTube callback into another authoritative seek.
     untrack(sync);

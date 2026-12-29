@@ -30,13 +30,18 @@ type chatMessage struct {
 // room can tell who it is waiting for.
 var presenceStates = map[string]bool{"playing": true, "paused": true, "buffering": true, "blocked": true, "idle": true}
 
-// cleanChatText keeps line breaks but drops other control characters.
+// cleanChatText keeps line breaks (capped) but drops control & bidi override chars.
 func cleanChatText(raw string) string {
+	newlines := 0
 	return strings.TrimSpace(strings.Map(func(r rune) rune {
 		if r == '\n' {
+			newlines++
+			if newlines > 8 {
+				return -1
+			}
 			return r
 		}
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
 			return -1
 		}
 		return r
@@ -168,7 +173,9 @@ func (a *application) handlePresence(c *client, room string, p principal, cmd co
 	if json.Unmarshal(cmd.Payload, &payload) != nil || !presenceStates[payload.State] {
 		return
 	}
-	if !a.hub.allowPresence(p.IdentityID, time.Now()) {
+	// Never silently drop transitions back out of buffering, or a flaky network
+	// can leave wait-for-all paused indefinitely on this viewer.
+	if payload.State == "buffering" && !a.hub.allowPresence(p.IdentityID, time.Now()) {
 		return
 	}
 	if a.hub.setPresence(room, p.IdentityID, payload.State) {

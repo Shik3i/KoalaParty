@@ -44,6 +44,7 @@ type application struct {
 	// SponsorBlock is disabled (and in tests) so no outbound requests are made.
 	// Segment data is CC BY-NC-SA 4.0 and requires attribution when shown.
 	segments *segmentCache
+	bgCtx    context.Context
 
 	mu                sync.RWMutex
 	settingsUpdateMu  sync.Mutex
@@ -64,10 +65,13 @@ func env(key, fallback string) string {
 func Healthcheck() error {
 	c := http.Client{Timeout: 2 * time.Second}
 	addr := env("KOALAPARTY_ADDR", ":8080")
-	if strings.HasPrefix(addr, ":") {
-		addr = "127.0.0.1" + addr
-	} else if strings.HasPrefix(addr, "0.0.0.0:") {
-		addr = "127.0.0.1:" + strings.TrimPrefix(addr, "0.0.0.0:")
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil {
+		if host == "" || host == "0.0.0.0" {
+			addr = net.JoinHostPort("127.0.0.1", port)
+		} else if host == "::" {
+			addr = net.JoinHostPort("::1", port)
+		}
 	}
 	r, e := c.Get("http://" + addr + "/api/health")
 	if e != nil {
@@ -92,7 +96,9 @@ func Run() error {
 	defer db.Close()
 	logger := newLogger()
 	metrics := newRuntimeMetrics()
-	a := &application{db: db, hub: newHub(metrics), logger: logger, metrics: metrics, sessionTTL: cfg.sessionTTL, cookieSecure: cfg.cookieSecure, trustedOrigins: cfg.trustedOrigins, trustedProxies: cfg.trustedProxies, activityMaxAge: cfg.activityMaxAge, activityMaxEvents: cfg.activityMaxEvents, roomMaxIdle: cfg.roomMaxIdle, publicRooms: cfg.publicRooms, settingOverrides: cfg.settingOverrides}
+	maintenanceCtx, cancelMaintenance := context.WithCancel(context.Background())
+	defer cancelMaintenance()
+	a := &application{db: db, hub: newHub(metrics), logger: logger, metrics: metrics, bgCtx: maintenanceCtx, sessionTTL: cfg.sessionTTL, cookieSecure: cfg.cookieSecure, trustedOrigins: cfg.trustedOrigins, trustedProxies: cfg.trustedProxies, activityMaxAge: cfg.activityMaxAge, activityMaxEvents: cfg.activityMaxEvents, roomMaxIdle: cfg.roomMaxIdle, publicRooms: cfg.publicRooms, settingOverrides: cfg.settingOverrides}
 	if cfg.youtubeMetadata {
 		a.fetchTitle = fetchYouTubeTitle
 	}
@@ -118,6 +124,10 @@ func Run() error {
 	registrationLimiter := newRateLimiter(registrationLimit, time.Hour, a.trustedProxies)
 	roomCreationLimiter := newRateLimiter(roomCreationLimit, time.Hour, a.trustedProxies)
 	reportLimiter := newRateLimiter(20, time.Hour, a.trustedProxies)
+	accountSensitiveLimiter := newRateLimiter(10, time.Minute, a.trustedProxies)
+	socialLimiter := newRateLimiter(30, time.Minute, a.trustedProxies)
+	roomReadLimiter := newRateLimiter(120, time.Minute, a.trustedProxies)
+	wsLimiter := newRateLimiter(60, time.Minute, a.trustedProxies)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		info := CurrentBuildInformation()
 		writeJSON(w, 200, map[string]string{"status": "ok", "version": info.Version})
@@ -128,8 +138,10 @@ func Run() error {
 		writeJSON(w, 200, map[string]int64{"now": time.Now().UnixMilli()})
 	})
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, CurrentBuildInformation()) })
-	mux.HandleFunc("GET /api/ready", func(w http.ResponseWriter, _ *http.Request) {
-		if e := db.Ping(); e != nil {
+	mux.HandleFunc("GET /api/ready", func(w http.ResponseWriter, r *http.Request) {
+		pingCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if e := db.PingContext(pingCtx); e != nil {
 			problem(w, 503, "not_ready", "Database unavailable.")
 			return
 		}
@@ -150,25 +162,25 @@ func Run() error {
 	mux.HandleFunc("POST /api/accounts/login", loginLimiter.wrap(a.sessionBootstrap(a.login)))
 	mux.HandleFunc("POST /api/accounts/logout", a.requireAuth(a.logout))
 	mux.HandleFunc("PATCH /api/account/profile", a.requireAuth(a.accountProfile))
-	mux.HandleFunc("POST /api/account/password", a.requireAuth(a.accountPassword))
+	mux.HandleFunc("POST /api/account/password", accountSensitiveLimiter.wrap(a.requireAuth(a.accountPassword)))
 	mux.HandleFunc("GET /api/account/sessions", a.requireAuth(a.accountSessions))
 	mux.HandleFunc("DELETE /api/account/sessions", a.requireAuth(a.accountSessions))
 	mux.HandleFunc("DELETE /api/account/sessions/{sessionId}", a.requireAuth(a.revokeSession))
-	mux.HandleFunc("DELETE /api/account", a.requireAuth(a.deleteOwnAccount))
+	mux.HandleFunc("DELETE /api/account", accountSensitiveLimiter.wrap(a.requireAuth(a.deleteOwnAccount)))
 	mux.HandleFunc("GET /api/friends", a.requireAuth(a.friends))
-	mux.HandleFunc("POST /api/friends", a.requireAuth(a.friends))
-	mux.HandleFunc("POST /api/friends/{username}/{action}", a.requireAuth(a.friendAction))
+	mux.HandleFunc("POST /api/friends", socialLimiter.wrap(a.requireAuth(a.friends)))
+	mux.HandleFunc("POST /api/friends/{username}/{action}", socialLimiter.wrap(a.requireAuth(a.friendAction)))
 	mux.HandleFunc("POST /api/rooms", roomCreationLimiter.wrap(a.requireAuth(a.createRoom)))
 	mux.HandleFunc("GET /api/rooms", a.requireAuth(a.myRooms))
 	mux.HandleFunc("POST /api/rooms/previews", a.requireAuth(a.roomPreviews))
-	mux.HandleFunc("GET /api/rooms/{roomId}", a.requireAuth(a.roomSnapshot))
+	mux.HandleFunc("GET /api/rooms/{roomId}", roomReadLimiter.wrap(a.requireAuth(a.roomSnapshot)))
 	mux.HandleFunc("DELETE /api/rooms/{roomId}", a.requireAuth(a.deleteRoom))
 	mux.HandleFunc("DELETE /api/rooms/{roomId}/membership", a.requireAuth(a.leaveRoom))
 	mux.HandleFunc("GET /api/rooms/{roomId}/invites", a.requireAuth(a.roomInvites))
-	mux.HandleFunc("POST /api/rooms/{roomId}/invites", a.requireAuth(a.roomInvites))
+	mux.HandleFunc("POST /api/rooms/{roomId}/invites", socialLimiter.wrap(a.requireAuth(a.roomInvites)))
 	mux.HandleFunc("DELETE /api/rooms/{roomId}/invites/{username}", a.requireAuth(a.revokeInvite))
 	mux.HandleFunc("POST /api/rooms/{roomId}/commands", commandLimiter.wrap(a.requireAuth(a.roomCommand)))
-	mux.HandleFunc("GET /api/rooms/{roomId}/ws", a.requireAuth(a.websocket))
+	mux.HandleFunc("GET /api/rooms/{roomId}/ws", wsLimiter.wrap(a.requireAuth(a.websocket)))
 	mux.HandleFunc("POST /api/rooms/{roomId}/reports", reportLimiter.wrap(a.requireAuth(a.report)))
 	discoverLimiter := newRateLimiter(60, time.Minute, a.trustedProxies)
 	mux.HandleFunc("GET /api/discover", discoverLimiter.wrap(a.discover))
@@ -190,8 +202,6 @@ func Run() error {
 	mux.HandleFunc("POST /api/admin/reports/{reportId}/delist", a.requireAdmin(a.delistReport))
 	webRoot := cfg.webRoot
 	mux.Handle("/", spaHandler(webRoot, cfg.publicOrigin))
-	maintenanceCtx, cancelMaintenance := context.WithCancel(context.Background())
-	defer cancelMaintenance()
 	go a.maintenanceLoop(maintenanceCtx)
 	handler := requestLogging(logger, metrics, securityHeaders(mux, contentSecurityPolicy(webRoot), cfg.cookieSecure))
 	srv := &http.Server{Addr: cfg.addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
@@ -218,7 +228,7 @@ func Run() error {
 func (a *application) originAllowed(o string) bool { return o != "" && a.trustedOrigins[o] }
 func (a *application) sessionBootstrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		contentType := strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0])
+		contentType := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("Content-Type"), ";")[0]))
 		if contentType != "application/json" {
 			problem(w, http.StatusUnsupportedMediaType, "content_type_required", "Content-Type must be application/json.")
 			return
@@ -327,7 +337,7 @@ func securityHeaders(next http.Handler, csp string, hsts bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", `camera=(), microphone=(), geolocation=(), payment=(), usb=(), autoplay=(self "https://www.youtube-nocookie.com")`)
 		w.Header().Set("Content-Security-Policy", csp)
 		if hsts {

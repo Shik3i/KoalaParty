@@ -56,7 +56,8 @@
   function save() {
     if (!renaming) return;
     renaming = false;
-    if (draft.trim() !== room.label) onRename(draft);
+    const trimmed = draft.trim();
+    if (trimmed !== room.label) onRename(trimmed);
   }
   function fromMenu(action: () => void) {
     if (moreMenu) moreMenu.open = false;

@@ -176,10 +176,28 @@ func newSegmentCache(fetch func(ctx context.Context, videoID string) ([]sponsorS
 // fast and side-effect free. Expired entries are still served (segments rarely
 // change): letting them vanish made long videos stop skipping after an hour,
 // because the next broadcast replaced the client's list with an empty one.
+func (c *segmentCache) touchLRU(videoID string) {
+	for i, id := range c.order {
+		if id == videoID {
+			c.order = append(c.order[:i], c.order[i+1:]...)
+			break
+		}
+	}
+	c.order = append(c.order, videoID)
+	for len(c.order) > c.max {
+		delete(c.entries, c.order[0])
+		c.order = c.order[1:]
+	}
+}
+
 func (c *segmentCache) peek(videoID string) []sponsorSegment {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.entries[videoID].segments
+	entry, ok := c.entries[videoID]
+	if ok {
+		c.touchLRU(videoID)
+	}
+	return entry.segments
 }
 
 // has reports whether a fresh entry is cached (a found or empty result, or a
@@ -197,6 +215,7 @@ func (c *segmentCache) has(videoID string) bool {
 func (c *segmentCache) get(ctx context.Context, videoID string) (segments []sponsorSegment, ok bool) {
 	c.mu.Lock()
 	if entry, found := c.entries[videoID]; found && !entry.failed && c.now().Before(entry.expires) {
+		c.touchLRU(videoID)
 		c.mu.Unlock()
 		return entry.segments, true
 	}
@@ -219,14 +238,8 @@ func (c *segmentCache) get(ctx context.Context, videoID string) (segments []spon
 		c.mu.Lock()
 		delete(c.inflight, videoID)
 		if finished {
-			previous, existed := c.entries[videoID]
-			if !existed {
-				c.order = append(c.order, videoID)
-				for len(c.order) > c.max {
-					delete(c.entries, c.order[0])
-					c.order = c.order[1:]
-				}
-			}
+			previous := c.entries[videoID]
+			c.touchLRU(videoID)
 			entry := segmentCacheEntry{segments: segments, expires: c.now().Add(c.ttl)}
 			switch {
 			case err != nil:
@@ -271,15 +284,25 @@ func (a *application) enrichSegments(room, videoID string) {
 	if a.segments == nil || a.segments.has(videoID) {
 		return // disabled, or already cached — no fetch and no redundant rebroadcast
 	}
+	bgCtx := a.bgCtx
+	if bgCtx == nil {
+		bgCtx = context.Background()
+	}
 	ok := false
 	for attempt := 0; attempt <= len(sponsorRetryDelays); attempt++ {
 		if attempt > 0 {
-			time.Sleep(sponsorRetryDelays[attempt-1])
+			timer := time.NewTimer(sponsorRetryDelays[attempt-1])
+			select {
+			case <-bgCtx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 			if !a.hub.activeRoom(room) {
 				return
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(bgCtx, 15*time.Second)
 		_, ok = a.segments.get(ctx, videoID)
 		cancel()
 		if ok {
@@ -292,10 +315,10 @@ func (a *application) enrichSegments(room, videoID string) {
 		}
 		return
 	}
-	if !a.hub.activeRoom(room) {
+	if !a.hub.activeRoom(room) || bgCtx.Err() != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(bgCtx, 8*time.Second)
 	defer cancel()
 	if s, err := a.snapshot(ctx, room, ""); err == nil {
 		a.hub.broadcast(room, s)

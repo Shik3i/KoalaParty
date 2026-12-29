@@ -471,7 +471,9 @@ func (a *application) snapshot(ctx context.Context, id, me string) (snapshot, er
 				voterRows.Close()
 				return s, e
 			}
-			s.Playback.skipVoters = append(s.Playback.skipVoters, voter)
+			if activeIdentities[voter] {
+				s.Playback.skipVoters = append(s.Playback.skipVoters, voter)
+			}
 		}
 		if err := voterRows.Err(); err != nil {
 			voterRows.Close()

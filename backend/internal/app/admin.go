@@ -12,13 +12,19 @@ import (
 func (a *application) adminStats(w http.ResponseWriter, r *http.Request, p principal) {
 	var totalAccounts int
 	if err := a.db.QueryRow("SELECT count(*) FROM accounts").Scan(&totalAccounts); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		if a.logger != nil {
+			a.logger.Warn("admin stats accounts query failed", "error", err.Error())
+		}
+		problem(w, 500, "database_error", "Could not load statistics.")
 		return
 	}
 
 	var totalRooms int
 	if err := a.db.QueryRow("SELECT count(*) FROM rooms WHERE deleted_at IS NULL").Scan(&totalRooms); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		if a.logger != nil {
+			a.logger.Warn("admin stats rooms query failed", "error", err.Error())
+		}
+		problem(w, 500, "database_error", "Could not load statistics.")
 		return
 	}
 
@@ -43,12 +49,20 @@ func (a *application) adminStats(w http.ResponseWriter, r *http.Request, p princ
 			placeholders = append(placeholders, "?")
 			args = append(args, rid)
 		}
-		if rows, err := a.db.Query("SELECT p.room_id, coalesce(m.title,'') FROM playback_states p JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id IN ("+strings.Join(placeholders, ",")+")", args...); err == nil {
+		rows, err := a.db.Query("SELECT p.room_id, coalesce(m.title,'') FROM playback_states p JOIN media_items m ON m.id=p.current_media_id WHERE p.room_id IN ("+strings.Join(placeholders, ",")+")", args...)
+		if err != nil {
+			if a.logger != nil {
+				a.logger.Warn("admin stats titles query failed", "error", err.Error())
+			}
+		} else {
 			for rows.Next() {
 				var rid, title string
-				if rows.Scan(&rid, &title) == nil {
+				if scanErr := rows.Scan(&rid, &title); scanErr == nil {
 					titles[rid] = title
 				}
+			}
+			if rowErr := rows.Err(); rowErr != nil && a.logger != nil {
+				a.logger.Warn("admin stats titles rows failed", "error", rowErr.Error())
 			}
 			rows.Close()
 		}
@@ -106,28 +120,28 @@ func (a *application) adminSettings(w http.ResponseWriter, r *http.Request, p pr
 	}
 
 	sessionTTL, err := time.ParseDuration(in.SessionTTL)
-	if err != nil || sessionTTL <= 0 {
-		problem(w, 400, "invalid_settings", "Session TTL must be a positive duration.")
+	if err != nil || sessionTTL < 5*time.Minute || sessionTTL > 365*24*time.Hour {
+		problem(w, 400, "invalid_settings", "Session TTL must be between 5m and 8760h.")
 		return
 	}
 	activityMaxAge, err := time.ParseDuration(in.ActivityMaxAge)
-	if err != nil || activityMaxAge <= 0 {
-		problem(w, 400, "invalid_settings", "Activity Max Age must be a positive duration.")
+	if err != nil || activityMaxAge < time.Hour || activityMaxAge > 3650*24*time.Hour {
+		problem(w, 400, "invalid_settings", "Activity Max Age must be between 1h and 87600h.")
 		return
 	}
 	roomMaxIdle, err := time.ParseDuration(in.RoomMaxIdle)
-	if err != nil || roomMaxIdle <= 0 {
-		problem(w, 400, "invalid_settings", "Room Max Idle must be a positive duration.")
+	if err != nil || roomMaxIdle < time.Hour || roomMaxIdle > 3650*24*time.Hour {
+		problem(w, 400, "invalid_settings", "Room Max Idle must be between 1h and 87600h.")
 		return
 	}
-	if in.ActivityMaxEvents < 10 {
-		problem(w, 400, "invalid_settings", "Activity Max Events must be at least 10.")
+	if in.ActivityMaxEvents < 10 || in.ActivityMaxEvents > 10000 {
+		problem(w, 400, "invalid_settings", "Activity Max Events must be between 10 and 10000.")
 		return
 	}
 
-	tx, err := a.db.Begin()
+	tx, err := a.db.BeginTx(r.Context(), nil)
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 	defer tx.Rollback()
@@ -138,43 +152,43 @@ func (a *application) adminSettings(w http.ResponseWriter, r *http.Request, p pr
 	}
 
 	if !a.settingOverrides["session_ttl"] {
-		err = upsert("session_ttl", in.SessionTTL)
+		err = upsert("session_ttl", sessionTTL.String())
 	}
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 	if !a.settingOverrides["activity_max_age"] {
-		err = upsert("activity_max_age", in.ActivityMaxAge)
+		err = upsert("activity_max_age", activityMaxAge.String())
 	}
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 	if !a.settingOverrides["activity_max_events"] {
 		err = upsert("activity_max_events", strconv.Itoa(in.ActivityMaxEvents))
 	}
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 	if !a.settingOverrides["room_max_idle"] {
-		err = upsert("room_max_idle", in.RoomMaxIdle)
+		err = upsert("room_max_idle", roomMaxIdle.String())
 	}
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 	if !a.settingOverrides["public_rooms"] {
 		err = upsert("public_rooms", strconv.FormatBool(in.PublicRooms))
 	}
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not save settings.")
 		return
 	}
 
@@ -202,12 +216,12 @@ func (a *application) adminSettings(w http.ResponseWriter, r *http.Request, p pr
 func (a *application) adminReports(w http.ResponseWriter, r *http.Request, p principal) {
 	var total int
 	if err := a.db.QueryRow("SELECT count(*) FROM room_reports WHERE resolved_at IS NULL").Scan(&total); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not load reports.")
 		return
 	}
 	rows, err := a.db.Query("SELECT id, room_id, reason, metadata_json, created_at FROM room_reports WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 500")
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not load reports.")
 		return
 	}
 	defer rows.Close()
@@ -216,7 +230,7 @@ func (a *application) adminReports(w http.ResponseWriter, r *http.Request, p pri
 	for rows.Next() {
 		var id, room, reason, metadata, created string
 		if err := rows.Scan(&id, &room, &reason, &metadata, &created); err != nil {
-			problem(w, 500, "database_error", err.Error())
+			problem(w, 500, "database_error", "Could not load reports.")
 			return
 		}
 		var snapshot any
@@ -232,7 +246,7 @@ func (a *application) adminReports(w http.ResponseWriter, r *http.Request, p pri
 		})
 	}
 	if err := rows.Err(); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not load reports.")
 		return
 	}
 	writeJSON(w, 200, map[string]any{"reports": reports, "total": total})
@@ -242,7 +256,7 @@ func (a *application) resolveReport(w http.ResponseWriter, r *http.Request, p pr
 	reportID := r.PathValue("reportId")
 	result, err := a.db.Exec("UPDATE room_reports SET resolved_at=CURRENT_TIMESTAMP WHERE id=? AND resolved_at IS NULL", reportID)
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not resolve report.")
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -255,9 +269,9 @@ func (a *application) resolveReport(w http.ResponseWriter, r *http.Request, p pr
 func (a *application) delistReport(w http.ResponseWriter, r *http.Request, p principal) {
 	reportID := r.PathValue("reportId")
 
-	tx, err := a.db.Begin()
+	tx, err := a.db.BeginTx(r.Context(), nil)
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not delist room.")
 		return
 	}
 	defer tx.Rollback()
@@ -270,7 +284,7 @@ func (a *application) delistReport(w http.ResponseWriter, r *http.Request, p pri
 
 	result, err := tx.Exec("UPDATE room_reports SET resolved_at=CURRENT_TIMESTAMP, delisted_at=CURRENT_TIMESTAMP WHERE id=? AND resolved_at IS NULL", reportID)
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not delist room.")
 		return
 	}
 	if changed, _ := result.RowsAffected(); changed == 0 {
@@ -280,12 +294,12 @@ func (a *application) delistReport(w http.ResponseWriter, r *http.Request, p pri
 
 	_, err = tx.Exec("UPDATE rooms SET visibility='unlisted', updated_at=CURRENT_TIMESTAMP WHERE id=?", room)
 	if err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not delist room.")
 		return
 	}
 
 	if err := tx.Commit(); err != nil {
-		problem(w, 500, "database_error", err.Error())
+		problem(w, 500, "database_error", "Could not delist room.")
 		return
 	}
 	a.refreshRoomAccess(r.Context(), room)

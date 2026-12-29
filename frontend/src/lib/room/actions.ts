@@ -38,11 +38,16 @@ export function closeMenu(event: Event) {
 export function focusTrap(node: HTMLElement, onEscape: () => void) {
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const controls = () =>
-    Array.from(node.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input, select, textarea'));
+    Array.from(
+      node.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
   let escape = onEscape;
   const keydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       escape();
       return;
     }
@@ -60,14 +65,20 @@ export function focusTrap(node: HTMLElement, onEscape: () => void) {
     }
   };
   node.addEventListener('keydown', keydown);
-  requestAnimationFrame(() => controls().at(-1)?.focus());
+  requestAnimationFrame(() => {
+    const items = controls();
+    if (!items.length) return;
+    // On destructive alert dialogs, focus the safe action (Cancel / first button).
+    if (node.getAttribute('role') === 'alertdialog') items[0].focus();
+    else items[0].focus();
+  });
   return {
     update(next: () => void) {
       escape = next;
     },
     destroy() {
       node.removeEventListener('keydown', keydown);
-      previous?.focus();
+      if (previous?.isConnected) previous.focus();
     },
   };
 }

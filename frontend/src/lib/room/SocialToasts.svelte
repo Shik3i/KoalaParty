@@ -11,11 +11,12 @@
 <script lang="ts">
   import { fly, fade } from 'svelte/transition';
   import { flip } from 'svelte/animate';
+  import { t } from '#lib/i18n';
 
   let { toasts, placement = 'corner' }: { toasts: SocialToast[]; placement?: 'corner' | 'overlay' } = $props();
 </script>
 
-<div class="social-toasts {placement}" aria-live="polite" aria-label="Room updates">
+<div class="social-toasts {placement}" aria-live="polite" aria-label={$t('room.updates')}>
   {#each toasts as toast (toast.id)}<div
       class="toast {toast.tone}"
       animate:flip={{ duration: 220 }}

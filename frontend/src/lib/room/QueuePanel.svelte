@@ -171,8 +171,12 @@
     saveName = room.label;
     saveOpen = true;
   }
+  let savingQueue = $state(false);
+  let deletingQueueId = $state('');
   async function saveQueue(event: SubmitEvent) {
     event.preventDefault();
+    if (savingQueue) return;
+    savingQueue = true;
     try {
       await api('/api/account/queues', {
         method: 'POST',
@@ -182,17 +186,23 @@
       onNotice($t('queue.saved'), 'success');
     } catch (e) {
       onNotice(errorText(e), 'error');
+    } finally {
+      savingQueue = false;
     }
   }
   async function loadSaved(queue: SavedQueue) {
     if (await onAdd(queue.items)) savedOpen = false;
   }
   async function deleteSaved(queue: SavedQueue) {
+    if (deletingQueueId) return;
+    deletingQueueId = queue.id;
     try {
       await api(`/api/account/queues/${queue.id}`, { method: 'DELETE' });
       saved = saved.filter((item) => item.id !== queue.id);
     } catch (e) {
       onNotice(errorText(e), 'error');
+    } finally {
+      deletingQueueId = '';
     }
   }
 </script>

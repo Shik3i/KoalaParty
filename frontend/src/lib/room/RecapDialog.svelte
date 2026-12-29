@@ -41,7 +41,8 @@
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     canvas.height = 1350;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
     const gradient = ctx.createLinearGradient(0, 0, 1080, 1350);
     gradient.addColorStop(0, '#16352a');
     gradient.addColorStop(1, '#0b1611');
@@ -82,7 +83,7 @@
     }
     ctx.fillStyle = '#8fc59d';
     ctx.font = '700 30px Inter, system-ui, sans-serif';
-    ctx.fillText('party.koalastuff.net', 90, 1295);
+    ctx.fillText(typeof location !== 'undefined' ? location.host : 'KoalaParty', 90, 1295);
     return canvas;
   }
   function toBlob(): Promise<Blob | null> {
@@ -96,7 +97,7 @@
     link.href = url;
     link.download = 'koalaparty-recap.png';
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function share() {
     const blob = await toBlob();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { locale, t } from '#lib/i18n';
-  import { formatActivity, type Activity } from '#lib/room';
+  import { formatActivity, parseServerDate, type Activity } from '#lib/room';
 
   let { events }: { events: Activity[] } = $props();
   const recent = $derived([...events].reverse());
@@ -13,7 +13,7 @@
       <div>
         <p>{formatActivity(event, $t)}</p>
         <time datetime={event.createdAt}>
-          {new Date(event.createdAt + 'Z').toLocaleTimeString($locale, { hour: '2-digit', minute: '2-digit' })}
+          {parseServerDate(event.createdAt).toLocaleTimeString($locale, { hour: '2-digit', minute: '2-digit' })}
         </time>
       </div>
     </article>{/each}

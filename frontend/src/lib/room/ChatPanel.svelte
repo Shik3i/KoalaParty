@@ -117,7 +117,8 @@
   const matchingMembers = $derived(
     mentionQuery !== null
       ? members
-          .map((m) => participantNameParts(m.displayName))
+          .filter((m) => m.identityId !== me)
+          .map((m) => ({ id: m.identityId, ...participantNameParts(m.displayName) }))
           .filter((p) => !mentionQuery || p.label.toLowerCase().includes(mentionQuery))
           .slice(0, 5)
       : [],
@@ -143,6 +144,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (mentionQuery !== null && matchingMembers.length > 0) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -161,19 +163,26 @@
         return;
       }
       if (event.key === 'Escape') {
+        event.stopPropagation();
         mentionQuery = null;
         return;
       }
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       send();
     }
   }
 
   function splitMentions(raw: string): Array<{ text: string; isMention: boolean }> {
+    const names = members
+      .map((m) => participantNameParts(m.displayName).label)
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const source = escaped.length ? `@(?:${escaped.join('|')}|[\\w\\u00C0-\\u017F]+)` : `@[\\w\\u00C0-\\u017F]+`;
+    const regex = new RegExp(`(${source})`, 'g');
     const parts: Array<{ text: string; isMention: boolean }> = [];
-    const regex = /(@[\w\u00C0-\u017F]+)/g;
     let last = 0;
     for (const match of raw.matchAll(regex)) {
       const idx = match.index ?? 0;
@@ -267,10 +276,13 @@
     }}
   >
     {#if matchingMembers.length > 0}
-      <div class="mention-autocomplete" role="listbox">
-        {#each matchingMembers as member, idx (member.label)}
+      <div class="mention-autocomplete" id="mention-listbox" role="listbox">
+        {#each matchingMembers as member, idx (member.id)}
           <button
+            id="mention-opt-{idx}"
             type="button"
+            role="option"
+            aria-selected={idx === mentionIndex}
             class="mention-item"
             class:selected={idx === mentionIndex}
             onmousedown={(e) => {
@@ -287,6 +299,8 @@
     <label class="sr-only" for="chat-input">{$t('chat.message')}</label>
     <textarea
       id="chat-input"
+      aria-controls={matchingMembers.length > 0 ? 'mention-listbox' : undefined}
+      aria-activedescendant={matchingMembers.length > 0 ? `mention-opt-${mentionIndex}` : undefined}
       bind:this={inputEl}
       bind:value={text}
       rows="1"

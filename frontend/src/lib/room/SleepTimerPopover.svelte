@@ -16,14 +16,14 @@
 
   let popoverEl: HTMLDivElement | undefined = $state();
 
-  const options: Array<{ mode: SleepTimerMode; label: string }> = [
+  const options = $derived<Array<{ mode: SleepTimerMode; label: string }>>([
     { mode: 'off', label: $t('player.sleepOff') },
     { mode: 'after-video', label: $t('player.sleepAfterVideo') },
     { mode: 15, label: $t('player.sleepMinutes', { minutes: 15 }) },
     { mode: 30, label: $t('player.sleepMinutes', { minutes: 30 }) },
     { mode: 45, label: $t('player.sleepMinutes', { minutes: 45 }) },
     { mode: 60, label: $t('player.sleepMinutes', { minutes: 60 }) },
-  ];
+  ]);
 
   function choose(mode: SleepTimerMode) {
     setSleepTimer(mode, onTrigger);
@@ -69,6 +69,7 @@
         type="button"
         class="opt-btn"
         class:active={$sleepTimer.mode === opt.mode}
+        aria-pressed={$sleepTimer.mode === opt.mode}
         onclick={() => choose(opt.mode)}
       >
         <span>{opt.label}</span>

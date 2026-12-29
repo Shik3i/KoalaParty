@@ -6,7 +6,7 @@
   import KoalaSyncPromo from '#lib/KoalaSyncPromo.svelte';
   import LiveDemo from '#lib/LiveDemo.svelte';
   import { errorText, t } from '#lib/i18n';
-  import { parseYouTubeInput } from '#lib/room';
+  import { formatDuration, parseYouTubeInput } from '#lib/room';
   import Compass from 'phosphor-svelte/lib/Compass';
   import Broadcast from 'phosphor-svelte/lib/Broadcast';
   import InfinityIcon from 'phosphor-svelte/lib/Infinity';
@@ -25,8 +25,7 @@
   let roomCode = '';
   let creating = false;
   let error = '';
-  const fmtRecentTime = (seconds: number) =>
-    `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
+  const fmtRecentTime = (seconds: number) => formatDuration(seconds);
   let recentRooms: RecentRoom[] = [];
   let roomPreviews = new Map<string, { participants: number; status: string; position: number; thumbnail: string }>();
   $: hasInput = roomCode.trim().length > 0;
@@ -84,12 +83,19 @@
       createRoom(value);
       return;
     }
-    const short = value.match(/(?:^|\/)r\/([a-z0-9-]{3,32})\/?$/i);
+    let pathname: string;
+    try {
+      if (/^https?:\/\//i.test(value)) pathname = new URL(value).pathname;
+      else pathname = value.split(/[?#]/)[0];
+    } catch {
+      pathname = value.split(/[?#]/)[0];
+    }
+    const short = pathname.match(/(?:^|\/)r\/([a-z0-9-]{3,32})\/?$/i);
     if (short) {
       goto(`/r/${short[1].toLowerCase()}`);
       return;
     }
-    const match = value.match(/(?:room\/)?([A-Z2-7]{16})$/i);
+    const match = pathname.match(/(?:room\/)?([A-Z2-7]{16})\/?$/i);
     if (!match) {
       error = $t('home.invalidInput');
       return;

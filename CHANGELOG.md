@@ -2,6 +2,43 @@
 
 All notable changes are documented here. KoalaParty follows semantic versioning.
 
+## [0.20.0] - 2026-12-29
+
+### Added
+
+- **Optional Koala mascot overlay (PR #87 by Skrockle):** Added a pure event-driven koala mascot reducer (`mascot.ts`) and `MascotOverlay.svelte` that reacts only to room playback state and reactions (watching, waiting, laughing, surprised, cheering on bursts, sleepy after 5 idle minutes). Configurable under Settings as **opt-in** (`default: off`), migrated to `#lib/*` imports, cleaned up on unmount via `onMount`, positioned cleanly without colliding with player bottom-corner overlays, hidden when idle/mini-player, and fixed so unmapped reactions never freeze base mood transitions.
+- **SQLite migration `013_indexes.sql`:** Added indexes on `rooms(owner_identity_id)`, `room_bans(account_id)`, and `room_invites(account_id)`, plus `playback_states.start_seconds` so looped videos retain their original start offset.
+
+### Security
+
+- **Hardened social, moderation & account endpoints:** Prevented blocked users from deleting someone else's block via `remove` and hid incoming blocks in `GET /api/friends`; rejected self-actions in `friendAction`; prevented room admins from kicking/banning/demoting other admins or themselves; restricted `queue.vote_skip` to active WebSocket viewers and disallowed member skip-voting in `host` mode; added rate limiters on password change, account deletion, friend actions, invites, room reads, and WebSocket upgrades; sanitized `admin.go` database error responses; checked `hub.canAdd` before `joinAndSnapshot`/upgrade; added bounds checks and `BeginTx` in `adminSettings`/`delistReport`; rejected durations `< 1s` in `media.duration`/`playback.ended`; stripped Unicode bidi overrides and capped newlines in chat; allowed `KOALAPARTY_TRUSTED_PROXIES=none`; and defaulted `docker-compose.yml` to `KOALAPARTY_PRODUCTION=true` / `KOALAPARTY_COOKIE_SECURE=true`.
+- **Backup safety & permissions:** `database.Verify` now checks that the path exists as a regular file and opens SQLite read-only (`mode=ro`) instead of creating an empty DB on missing restore sources; backups are `chmod 0600`.
+- **CodeQL Action security update (replaces PR #85 & #86):** Bumped both `github/codeql-action/init` and `analyze` together to `v4.39.7` (`GHSA-r4rr-x8p7-qv2x` / CLI `2.27.7`) and grouped `github/codeql-action/*` in `.github/dependabot.yml` so Dependabot updates them atomically.
+
+### Fixed
+
+- **Playback sync & YouTube player reliability:**
+  - Fixed loop/replay freeze where `endedMediaId` and SponsorBlock cooldowns were not reset when `playbackRevision` changed on the same video.
+  - Changed `Referrer-Policy` from `no-referrer` to `strict-origin-when-cross-origin` and set `referrerpolicy` on the YouTube iframe to prevent YouTube embed Error `153`.
+  - Always sent `mediaId` with manual `queue.skip`, hotkey `n`, Media Session `nexttrack`, and scheduled start so they check `playback_states.revision` instead of silently failing on unrelated room revisions.
+  - Detected standard live streams (`duration === 0` while playing ≥ 3 s) to avoid VOD drift-seek loops.
+  - Prevented `presence.state` rate limiting from silently dropping transitions out of `buffering` (avoids stuck `waitForAll` pauses).
+  - Converted SponsorBlock `segmentCache` from FIFO to true LRU and rate-limited rejected skip resyncs to stop 6-second snap-back loops.
+  - Routed `forceResync` and `finishPreload` through `programmaticSeekTo()` and added `preload` to `YouTubePlayer`'s reactive effect dependencies; preserved `guard()` before `pauseVideo()`; added start-watchdog buffer-progress checks, keyframe-snap backoff, 3-strike `nudgeUnsupported`, and throttled `onDiagnostics`.
+  - Made `playItemNow` atomic via `removeItemId` in `queue.play_now`.
+  - Preserved `start_seconds` when looping videos, cleared `pinned` on non-pin reorder, validated `player.pause(reason: "wait")` against `wait_for_all`, checked skip-vote threshold on disconnect, serialized out-of-order hub broadcasts by revision, and clamped client countdowns against local clock jumps.
+  - Triggered `syncClock()` on `online`, `resume`, and `pageshow`, plus desktop wake reconnect after ≥ 60 s hidden.
+- **Background workers & YouTube API safety:** Passed shutdown context to `enrichTitles`/`enrichSegments`, added global concurrency semaphore and in-flight deduplication to `enrichTitles`, capped playlist import pagination at 5 pages with cycle detection, fixed IPv6 `[::]:` healthcheck parsing, fixed `exchangeIdentity` 400 status/control-char cleaning/concurrent insert race, checked duplicate account/username before Argon2id in `register`, checked UTF-8 rune count in `hashPassword`, and added 3 s context timeout to `/api/ready`.
+- **Frontend bugs, UX, performance & i18n:**
+  - Fixed `focusTrap` focusing destructive action buttons on `alertdialog` and filtered disabled/hidden elements.
+  - Fixed `Escape` closing fullscreen/mini-player inside inputs/settings/popovers and extended shortcut `onControl` guards for ARIA roles and IME composition.
+  - Fixed `ChatPanel` duplicate-key crash in mention autocomplete (`identityId` key), IME handling, ARIA listbox/option wiring, and space-containing display names.
+  - Fixed Safari `Invalid Date` / timezone parsing with shared `parseServerDate()` in `ActivityPanel` and `/admin`.
+  - Fixed `/account` emoji avatar slicing and wrapped `localStorage.removeItem` in `try/catch`.
+  - Fixed `LiveDemo` leaked inner timeouts and background ticker polling.
+  - Fixed `api.ts` parallel 401/403 clobbering fresh principals, case-sensitive method check, and `Content-Type` override.
+  - Fixed `AddBar` stale search race (`AbortController`) and IME `Enter`, `InviteDialog`/`QueuePanel`/`SettingsPanel` double-submit guards, `SleepTimerPopover` reactive options + `aria-pressed`, `RecapDialog` delayed `revokeObjectURL` + dynamic host, `RoomHeader` trimmed rename, `r/[slug]` 404 vs. network error handling, `share` `$derived` query params, `room.ts` scheme-less URL parsing + hour durations + `.ics` CRLF sanitizing, `ambilight.ts` strict hex/https checks + error eviction, `clock.ts` monotonic RTT + timeout, `remindMe` 32-bit `setTimeout` overflow, `reportEnded` `disposed` check, `recapStats` gated by `recapOpen`, `skipCue` gated by `sponsorBlock`, `base.css` mobile `background-attachment: scroll`, `+layout.svelte` reactive `principal` + `r.ok` check, and localized remaining hardcoded UI strings.
+
 ## [0.19.1] - 2026-12-27
 
 ### Changed

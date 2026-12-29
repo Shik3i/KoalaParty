@@ -21,8 +21,22 @@ export class ApiError extends Error {
   }
 }
 let principal: Principal | null = null;
+const principalListeners = new Set<(p: Principal | null) => void>();
+function setPrincipal(next: Principal | null) {
+  principal = next;
+  for (const listener of principalListeners) listener(next);
+}
+export function subscribePrincipal(listener: (p: Principal | null) => void) {
+  principalListeners.add(listener);
+  return () => {
+    principalListeners.delete(listener);
+  };
+}
 export function getPrincipal() {
   return principal;
+}
+export function clearPrincipal() {
+  setPrincipal(null);
 }
 let establishing: Promise<Principal> | null = null;
 async function currentPrincipal(): Promise<Principal | null> {
@@ -46,7 +60,7 @@ export async function establish(): Promise<Principal> {
   establishing = (async () => {
     const current = await currentPrincipal();
     if (current) {
-      principal = current;
+      setPrincipal(current);
       return current;
     }
     const exchange = (i: ReturnType<typeof getIdentity>) =>
@@ -66,8 +80,8 @@ export async function establish(): Promise<Principal> {
       const details = await problemDetails(r);
       throw new ApiError(r.status, details.message, details.code, r.headers.get('X-Request-ID') ?? undefined);
     }
-    principal = (await r.json()) as Principal;
-    return principal;
+    setPrincipal((await r.json()) as Principal);
+    return principal!;
   })().finally(() => {
     establishing = null;
   });
@@ -84,12 +98,13 @@ async function problemDetails(r: Response): Promise<{ code?: string; message: st
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let p = await establish();
   const logicalRequestId = randomUUID();
+  const method = (init.method ?? 'GET').toUpperCase();
   const request = () => {
     const headers = new Headers(init.headers);
     headers.set('X-Request-ID', logicalRequestId);
-    if (init.body) headers.set('Content-Type', 'application/json');
-    if (init.method && init.method !== 'GET') headers.set('X-CSRF-Token', p.csrfToken);
-    return fetch(path, { ...init, headers });
+    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    if (method !== 'GET' && method !== 'HEAD') headers.set('X-CSRF-Token', p.csrfToken);
+    return fetch(path, { ...init, method, headers });
   };
   let r = await request();
   if (r.status === 401) {
@@ -97,7 +112,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (problem.code !== 'authentication_required') {
       throw new ApiError(401, problem.message, problem.code, r.headers.get('X-Request-ID') ?? logicalRequestId);
     }
-    principal = null;
+    if (principal?.csrfToken === p.csrfToken) setPrincipal(null);
     p = await establish();
     r = await request();
   }
@@ -106,7 +121,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (problem.code !== 'csrf_failed') {
       throw new ApiError(403, problem.message, problem.code, r.headers.get('X-Request-ID') ?? logicalRequestId);
     }
-    principal = null;
+    if (principal?.csrfToken === p.csrfToken) setPrincipal(null);
     p = await establish();
     r = await request();
   }

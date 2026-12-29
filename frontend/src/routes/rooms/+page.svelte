@@ -42,7 +42,10 @@
 
   async function remove(room: Room) {
     const owner = room.role === 'owner';
-    if (!confirm(owner ? `Delete ${room.label}? This cannot be undone.` : `Leave ${room.label}?`)) return;
+    if (
+      !confirm(owner ? $t('rooms.confirmDelete', { name: room.label }) : $t('rooms.confirmLeave', { name: room.label }))
+    )
+      return;
     pending = room.id;
     try {
       await api(`/api/rooms/${room.id}${owner ? '' : '/membership'}`, { method: 'DELETE' });
